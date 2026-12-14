@@ -21,7 +21,8 @@ fn main() {
                     println!("cargo:rustc-link-lib=m");
                 }
                 "linux" => {
-                    println!("cargo:rustc-link-lib=stdc++");
+                    println!("cargo:rustc-link-lib=c++");
+                    println!("cargo:rustc-link-lib=c++abi");
                     println!("cargo:rustc-link-lib=m");
                     println!("cargo:rustc-link-lib=pthread");
                     println!("cargo:rustc-link-lib=dl");
