@@ -12,8 +12,8 @@ android {
         applicationId = "com.padros.miragelens"
         minSdk = 29
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.4.0-s25"
+        versionCode = 5
+        versionName = "0.5.0-s25"
 
         // Samsung Galaxy S25 (Snapdragon 8 Elite): pure arm64-v8a
         ndk {
@@ -78,7 +78,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
 
-    // Anti-AI-slop headless UI primitives (Compose Unstyled, Kotlin 2.1 compatible)
+    // GPU frosted-glass camera HUD (Chris Banes Haze) + headless sheets
+    implementation("dev.chrisbanes.haze:haze:1.5.4")
     implementation("com.composables:core:1.20.0")
 
     // CameraX 1.4 (S25 Camera2 / 120Hz preview + YUV_420_888 analysis)

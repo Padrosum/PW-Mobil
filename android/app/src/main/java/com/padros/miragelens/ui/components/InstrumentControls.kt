@@ -6,7 +6,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -16,9 +15,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,12 +26,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.padros.miragelens.ui.theme.ChassisDark
@@ -44,61 +47,75 @@ import com.padros.miragelens.ui.theme.RecessedSurface
 import com.padros.miragelens.ui.theme.SignalOrange
 import com.padros.miragelens.ui.theme.VoidBlack
 import com.padros.miragelens.ui.theme.WarmAmber
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
 
-val SharpCorner = RoundedCornerShape(3.dp)
+val HudCorner = RoundedCornerShape(14.dp)
+val CardCorner = RoundedCornerShape(12.dp)
+val SmallCorner = RoundedCornerShape(8.dp)
+
+fun darkGlassStyle(alpha: Float = 0.62f): HazeStyle = HazeStyle(
+    backgroundColor = VoidBlack,
+    tint = HazeTint(VoidBlack.copy(alpha = alpha)),
+    blurRadius = 22.dp,
+    noiseFactor = 0.04f
+)
 
 /**
- * Crisp 1dp-bordered segmented rail (replaces generic Material3 FilterChip pills).
+ * Circular frosted-glass HUD icon button that floats cleanly over the full-screen camera preview.
  */
 @Composable
-fun <T> SegmentedRail(
-    items: List<Pair<T, String>>,
-    selected: T,
-    onSelect: (T) -> Unit,
+fun GlassIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    hazeState: HazeState,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    scrollable: Boolean = false
+    size: Dp = 42.dp,
+    active: Boolean = false,
+    enabled: Boolean = true,
+    badgeCount: Int = 0
 ) {
-    val rowMod = modifier
-        .clip(SharpCorner)
-        .background(RecessedSurface)
-        .border(1.dp, Hairline, SharpCorner)
-        .let { if (scrollable) it.horizontalScroll(rememberScrollState()) else it }
-
-    Row(
-        modifier = rowMod,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        items.forEachIndexed { idx, (value, label) ->
-            val isSelected = value == selected
-            val bg by animateColorAsState(
-                targetValue = if (isSelected) InkPrimary else Color.Transparent,
-                animationSpec = tween(120),
-                label = "seg_bg"
+    Box(modifier = modifier) {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .clip(CircleShape)
+                .hazeEffect(state = hazeState, style = darkGlassStyle(if (active) 0.78f else 0.56f))
+                .background(if (active) SignalOrange.copy(alpha = 0.92f) else Color.Transparent)
+                .border(
+                    width = 1.dp,
+                    color = if (active) SignalOrange else InkPrimary.copy(alpha = 0.16f),
+                    shape = CircleShape
+                )
+                .clickable(enabled = enabled, onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = when {
+                    !enabled -> InkMuted
+                    active -> VoidBlack
+                    else -> InkPrimary
+                },
+                modifier = Modifier.size(size * 0.46f)
             )
-            val fg = if (isSelected) VoidBlack else InkSecondary
-
+        }
+        if (badgeCount > 0) {
             Box(
                 modifier = Modifier
-                    .background(bg)
-                    .clickable { onSelect(value) }
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                contentAlignment = Alignment.Center
+                    .align(Alignment.TopEnd)
+                    .background(SignalOrange, CircleShape)
+                    .padding(horizontal = 5.dp, vertical = 1.dp)
             ) {
                 Text(
-                    text = label.uppercase(),
-                    color = fg,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                    letterSpacing = 0.8.sp
-                )
-            }
-            if (idx < items.lastIndex) {
-                Box(
-                    modifier = Modifier
-                        .width(1.dp)
-                        .height(16.dp)
-                        .background(Hairline)
+                    text = if (badgeCount > 99) "99+" else "$badgeCount",
+                    color = VoidBlack,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold
                 )
             }
         }
@@ -106,53 +123,97 @@ fun <T> SegmentedRail(
 }
 
 /**
- * Tactile rectangular hardware toggle (replaces generic oval Material3 Switch).
+ * Equal-width, non-overflowing segmented control for sheets and zoom bars.
  */
 @Composable
-fun InstrumentToggle(
+fun <T> EqualSegmentedBar(
+    items: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(SmallCorner)
+            .background(RecessedSurface)
+            .border(1.dp, Hairline, SmallCorner)
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        items.forEach { (value, label) ->
+            val isSelected = value == selected
+            val bg by animateColorAsState(
+                targetValue = if (isSelected) InkPrimary else Color.Transparent,
+                animationSpec = tween(140),
+                label = "seg_bg"
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(bg)
+                    .clickable { onSelect(value) }
+                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = label,
+                    color = if (isSelected) VoidBlack else InkSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Clean tactile switch with smooth slide animation.
+ */
+@Composable
+fun CleanSwitch(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val trackBg by animateColorAsState(
         targetValue = if (checked) SignalOrange else RecessedSurface,
-        animationSpec = tween(130),
-        label = "toggle_bg"
+        animationSpec = tween(150),
+        label = "sw_bg"
     )
     val thumbOffset by animateDpAsState(
         targetValue = if (checked) 20.dp else 0.dp,
-        animationSpec = tween(130),
-        label = "toggle_offset"
+        animationSpec = tween(150),
+        label = "sw_off"
     )
     Box(
         modifier = modifier
-            .width(42.dp)
-            .height(22.dp)
-            .clip(SharpCorner)
+            .width(46.dp)
+            .height(26.dp)
+            .clip(CircleShape)
             .background(trackBg)
-            .border(1.dp, if (checked) SignalOrange else HairlineStrong, SharpCorner)
-            .toggleable(
-                value = checked,
-                role = Role.Switch,
-                onValueChange = onCheckedChange
-            )
+            .border(1.dp, if (checked) SignalOrange else HairlineStrong, CircleShape)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
             .padding(3.dp),
         contentAlignment = Alignment.CenterStart
     ) {
         Box(
             modifier = Modifier
                 .offset(x = thumbOffset)
-                .size(16.dp)
-                .background(if (checked) VoidBlack else InkPrimary, SharpCorner)
+                .size(20.dp)
+                .background(if (checked) VoidBlack else InkPrimary, CircleShape)
         )
     }
 }
 
 /**
- * Tactile 1dp-bordered action button (monospace uppercase, no Material pill styling).
+ * Clean action button with generous touch target.
  */
 @Composable
-fun InstrumentButton(
+fun CleanActionButton(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -164,69 +225,28 @@ fun InstrumentButton(
         accent -> SignalOrange
         else -> RecessedSurface
     }
-    val borderColor = when {
-        !enabled -> Hairline
-        accent -> SignalOrange
-        else -> HairlineStrong
-    }
     val fg = when {
         !enabled -> InkMuted
         accent -> VoidBlack
         else -> InkPrimary
     }
-
     Box(
         modifier = modifier
-            .clip(SharpCorner)
+            .clip(SmallCorner)
             .background(bg)
-            .border(1.dp, borderColor, SharpCorner)
+            .border(1.dp, if (accent && enabled) SignalOrange else Hairline, SmallCorner)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text = label.uppercase(),
+            text = label,
             color = fg,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.8.sp
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
-    }
-}
-
-/**
- * Monospace section header with 1dp hairline divider.
- */
-@Composable
-fun InstrumentSectionHeader(
-    title: String,
-    trailing: String? = null,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(top = 4.dp, bottom = 2.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = title.uppercase(),
-            color = InkSecondary,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.2.sp
-        )
-        if (trailing != null) {
-            Text(
-                text = trailing,
-                color = InkMuted,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 10.sp
-            )
-        }
     }
 }
 

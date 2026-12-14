@@ -42,8 +42,18 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Collections
+import androidx.compose.material.icons.filled.DataObject
+import androidx.compose.material.icons.filled.FlashOff
+import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Sensors
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,6 +68,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -65,13 +76,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.padros.miragelens.camera.ImageHelpers
-import com.padros.miragelens.data.FormPreset
 import com.padros.miragelens.data.ModelRepository
 import com.padros.miragelens.data.NetworkHelpers
 import com.padros.miragelens.data.ScanHistoryEntry
@@ -80,20 +91,19 @@ import com.padros.miragelens.model.DetectedObjectUi
 import com.padros.miragelens.model.MirageJsonParser
 import com.padros.miragelens.model.MirageScanResult
 import com.padros.miragelens.nativebridge.MirageBridge
-import com.padros.miragelens.ui.components.InstrumentButton
-import com.padros.miragelens.ui.components.SegmentedRail
-import com.padros.miragelens.ui.components.SharpCorner
+import com.padros.miragelens.ui.components.CleanActionButton
+import com.padros.miragelens.ui.components.GlassIconButton
+import com.padros.miragelens.ui.components.darkGlassStyle
 import com.padros.miragelens.ui.theme.AlertRed
-import com.padros.miragelens.ui.theme.ChassisDark
-import com.padros.miragelens.ui.theme.Hairline
-import com.padros.miragelens.ui.theme.HairlineStrong
 import com.padros.miragelens.ui.theme.InkMuted
 import com.padros.miragelens.ui.theme.InkPrimary
 import com.padros.miragelens.ui.theme.InkSecondary
-import com.padros.miragelens.ui.theme.RecessedSurface
 import com.padros.miragelens.ui.theme.SignalOrange
 import com.padros.miragelens.ui.theme.TelemetryGreen
 import com.padros.miragelens.ui.theme.VoidBlack
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -118,12 +128,16 @@ fun MirageLensApp(
     val scope = rememberCoroutineScope()
     val repo = remember { ModelRepository(context) }
     val historyStore = remember { ScanHistoryStore(context) }
+    val hazeState = remember { HazeState() }
 
     var modelReady by remember { mutableStateOf(false) }
     var modelError by remember { mutableStateOf<String?>(null) }
     var isProcessing by remember { mutableStateOf(false) }
     var isLiveMode by remember { mutableStateOf(false) }
+
     var showSettings by remember { mutableStateOf(false) }
+    var showResultSheet by remember { mutableStateOf(false) }
+    var resultSheetTab by remember { mutableIntStateOf(0) }
     var settings by remember { mutableStateOf(WatcherSettings()) }
 
     var lanRunning by remember { mutableStateOf(false) }
@@ -253,6 +267,8 @@ fun MirageLensApp(
                 history = historyStore.append(parsed)
             }
             isProcessing = false
+            resultSheetTab = 0
+            showResultSheet = true
         }
     }
 
@@ -288,6 +304,8 @@ fun MirageLensApp(
                 history = historyStore.append(parsed)
             }
             isProcessing = false
+            resultSheetTab = 0
+            showResultSheet = true
         }
     }
 
@@ -319,17 +337,7 @@ fun MirageLensApp(
                 }.onSuccess { (bytes, rotation) ->
                     analyzeEncodedBytes(bytes, rotation)
                 }.onFailure { err ->
-                    scanResult = MirageScanResult(
-                        rawJson = """{"error": "${err.message}"}""",
-                        scene = "",
-                        objects = emptyList(),
-                        text = emptyList(),
-                        relations = emptyList(),
-                        events = emptyList(),
-                        formJson = null,
-                        meta = null,
-                        error = err.message
-                    )
+                    Toast.makeText(context, "Fotoğraf okunamadı: ${err.message}", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -352,7 +360,7 @@ fun MirageLensApp(
                     formSchemaJson = settings.activeFormSchema()
                 )
                 uris.forEachIndexed { idx, uri ->
-                    batchProgressText = "TOPLU TARAMA ${idx + 1}/${uris.size}"
+                    batchProgressText = "Toplu tarama ${idx + 1}/${uris.size}..."
                     runCatching {
                         withContext(Dispatchers.IO) {
                             val (bytes, rot) = ImageHelpers.readImageBytesAndRotation(context, uri)
@@ -380,141 +388,17 @@ fun MirageLensApp(
         }
     }
 
-    // Compose Unstyled ModalBottomSheet for Settings
-    SettingsSheet(
-        visible = showSettings,
-        settings = settings,
-        lanIpAddress = lanIp,
-        lanRunning = lanRunning,
-        onToggleLan = { enable ->
-            scope.launch(Dispatchers.IO) {
-                if (enable) {
-                    val port = MirageBridge.nativeStartLanServer(settings.lanPort)
-                    val ip = NetworkHelpers.getLocalIpv4Address()
-                    withContext(Dispatchers.Main) {
-                        lanIp = ip
-                        lanRunning = port > 0
-                        settings = settings.copy(lanServerEnabled = lanRunning)
-                        if (!lanRunning) {
-                            Toast.makeText(context, "LAN sunucusu başlatılamadı", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                } else {
-                    MirageBridge.nativeStopLanServer()
-                    withContext(Dispatchers.Main) {
-                        lanRunning = false
-                        settings = settings.copy(lanServerEnabled = false)
-                    }
-                }
-            }
-        },
-        onUpdate = { settings = it },
-        onDismiss = { showSettings = false }
-    )
-
-    Column(
+    // Full-screen edge-to-edge camera & Haze HUD container
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(VoidBlack)
-            .statusBarsPadding()
-            .navigationBarsPadding()
     ) {
-        // Instrument Top Telemetry Bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(ChassisDark)
-                .border(1.dp, Hairline)
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    // Hardware status LED dot
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .background(
-                                when {
-                                    modelError != null -> AlertRed
-                                    isLiveMode -> SignalOrange
-                                    modelReady -> TelemetryGreen
-                                    else -> InkMuted
-                                },
-                                CircleShape
-                            )
-                    )
-                    Text(
-                        text = "PADROS' WATCHER",
-                        color = InkPrimary,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.4.sp
-                    )
-                    if (lanRunning) {
-                        Text(
-                            text = "LAN:${settings.lanPort}",
-                            color = VoidBlack,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .background(TelemetryGreen, SharpCorner)
-                                .padding(horizontal = 5.dp, vertical = 1.dp)
-                        )
-                    }
-                }
-                val presetTag = if (settings.formPreset != FormPreset.NONE) " · ${settings.formPreset.label.uppercase()}" else ""
-                Text(
-                    text = when {
-                        modelError != null -> "ERR: $modelError"
-                        modelReady -> "MIRAGE 2B · ${if (isLiveMode) 4 else settings.threads}T · 512PX$presetTag"
-                        else -> "LOADING WEIGHTS..."
-                    },
-                    color = if (modelError != null) AlertRed else InkSecondary,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp
-                )
-            }
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                InstrumentButton(
-                    label = if (isLiveMode) "CANLI ●" else "CANLI",
-                    accent = isLiveMode,
-                    enabled = modelReady,
-                    onClick = {
-                        staticBitmap = null
-                        selectedObjectIndex = null
-                        alertBanner = null
-                        isLiveMode = !isLiveMode
-                    }
-                )
-                InstrumentButton(
-                    label = "AYAR",
-                    onClick = {
-                        lanIp = NetworkHelpers.getLocalIpv4Address()
-                        showSettings = true
-                    }
-                )
-            }
-        }
-
-        // Optical Viewfinder Frame (1dp hairline, zero rounded fluff)
+        // Layer 1: Full-screen camera preview or analyzed photo (Haze blur source)
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .weight(1.14f)
-                .padding(horizontal = 8.dp, vertical = 6.dp)
-                .background(VoidBlack)
-                .border(1.dp, if (isLiveMode) SignalOrange else HairlineStrong),
+                .fillMaxSize()
+                .hazeSource(state = hazeState),
             contentAlignment = Alignment.Center
         ) {
             val shownBitmap = staticBitmap
@@ -575,7 +459,7 @@ fun MirageLensApp(
                             scope.launch(Dispatchers.Main) {
                                 scanResult = parsed
                                 if (hit != null) {
-                                    alertBanner = "ALERT #${hit.trackId} ${hit.name.uppercase()}"
+                                    alertBanner = "Hedef görüldü: ${hit.name} (#${hit.trackId})"
                                     vibrateShort(context)
                                 }
                             }
@@ -587,117 +471,261 @@ fun MirageLensApp(
                     }
                 )
             } else {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "KAMERA İZNİ GEREKLİ",
-                        color = InkPrimary,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    InstrumentButton(
-                        label = "İZİN VER",
-                        accent = true,
-                        onClick = onRequestCameraPermission
-                    )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text("Kamera izni gerekli", color = InkPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    CleanActionButton(label = "Kamera İzni Ver", accent = true, onClick = onRequestCameraPermission)
                 }
             }
+        }
 
-            // Optical reticle + interactive bounding boxes + tap-to-focus
-            DetectionOverlay(
-                objects = scanResult?.objects ?: emptyList(),
-                selectedIndex = selectedObjectIndex,
-                focusPoint = focusPoint,
-                showViewfinderTicks = shownBitmap == null && hasCameraPermission,
-                onSelectObject = { idx -> selectedObjectIndex = idx },
-                onTapEmpty = { offset, _, _ ->
-                    if (shownBitmap == null && hasCameraPermission) {
-                        val pv = previewViewRef
-                        val cam = boundCamera
-                        if (pv != null && cam != null) {
-                            val point = pv.meteringPointFactory.createPoint(offset.x, offset.y)
-                            val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE)
-                                .setAutoCancelDuration(3, TimeUnit.SECONDS)
-                                .build()
-                            cam.cameraControl.startFocusAndMetering(action)
-                            focusPoint = offset
-                        }
+        // Layer 2: Interactive bounding boxes + subtle optical corner brackets + tap-to-focus
+        DetectionOverlay(
+            objects = scanResult?.objects ?: emptyList(),
+            selectedIndex = selectedObjectIndex,
+            focusPoint = focusPoint,
+            showViewfinderTicks = staticBitmap == null && hasCameraPermission,
+            onSelectObject = { idx ->
+                selectedObjectIndex = idx
+                if (idx != null) {
+                    resultSheetTab = 0
+                    showResultSheet = true
+                }
+            },
+            onTapEmpty = { offset, _, _ ->
+                if (staticBitmap == null && hasCameraPermission) {
+                    val pv = previewViewRef
+                    val cam = boundCamera
+                    if (pv != null && cam != null) {
+                        val point = pv.meteringPointFactory.createPoint(offset.x, offset.y)
+                        val action = FocusMeteringAction.Builder(
+                            point,
+                            FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE
+                        )
+                            .setAutoCancelDuration(3, TimeUnit.SECONDS)
+                            .build()
+                        cam.cameraControl.startFocusAndMetering(action)
+                        focusPoint = offset
                     }
                 }
-            )
+            }
+        )
 
-            // Live Watcher target alert banner
-            alertBanner?.let { msg ->
-                Text(
-                    text = msg,
-                    color = VoidBlack,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
+        // Layer 3: Top Floating Frosted-Glass HUD (plenty of breathing room on 360dp screens)
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Compact status pill
+                Row(
                     modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(10.dp)
-                        .background(SignalOrange, SharpCorner)
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                )
+                        .clip(CircleShape)
+                        .hazeEffect(state = hazeState, style = darkGlassStyle(0.62f))
+                        .border(1.dp, InkPrimary.copy(alpha = 0.14f), CircleShape)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .background(
+                                when {
+                                    modelError != null -> AlertRed
+                                    isLiveMode -> SignalOrange
+                                    modelReady -> TelemetryGreen
+                                    else -> InkMuted
+                                },
+                                CircleShape
+                            )
+                    )
+                    Text(
+                        text = when {
+                            modelError != null -> "Hata"
+                            !modelReady -> "Yükleniyor..."
+                            lanRunning -> "Watcher · LAN"
+                            isLiveMode -> "Canlı · 4T"
+                            else -> "Watcher · ${settings.threads}T"
+                        },
+                        color = InkPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                // 3 crisp circular icon controls
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (staticBitmap == null && hasCameraPermission) {
+                        GlassIconButton(
+                            icon = if (torchEnabled) Icons.Default.FlashOn else Icons.Default.FlashOff,
+                            contentDescription = "Fener",
+                            hazeState = hazeState,
+                            active = torchEnabled,
+                            onClick = { torchEnabled = !torchEnabled }
+                        )
+                    }
+                    GlassIconButton(
+                        icon = Icons.Default.Sensors,
+                        contentDescription = "Canlı Tarama",
+                        hazeState = hazeState,
+                        active = isLiveMode,
+                        enabled = modelReady,
+                        onClick = {
+                            staticBitmap = null
+                            selectedObjectIndex = null
+                            alertBanner = null
+                            isLiveMode = !isLiveMode
+                        }
+                    )
+                    GlassIconButton(
+                        icon = Icons.Default.Tune,
+                        contentDescription = "Ayarlar",
+                        hazeState = hazeState,
+                        onClick = {
+                            lanIp = NetworkHelpers.getLocalIpv4Address()
+                            showSettings = true
+                        }
+                    )
+                }
             }
 
-            // Viewfinder top-right torch & bottom-center optical zoom rail
-            if (shownBitmap == null && hasCameraPermission) {
-                InstrumentButton(
-                    label = if (torchEnabled) "FENER ON" else "FENER",
-                    accent = torchEnabled,
-                    onClick = { torchEnabled = !torchEnabled },
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(10.dp)
-                )
-
-                SegmentedRail(
-                    items = listOf(1f to "1.0x", 2f to "2.0x", 3f to "3.0x"),
-                    selected = zoomRatio,
-                    onSelect = { zoomRatio = it },
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 10.dp)
-                )
-            }
-
-            if (isProcessing) {
+            // Optional alert or batch progress pill
+            val topNotice = batchProgressText ?: alertBanner ?: modelError
+            if (topNotice != null) {
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .background(VoidBlack.copy(alpha = 0.55f)),
-                    contentAlignment = Alignment.Center
+                        .align(Alignment.CenterHorizontally)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (modelError != null) AlertRed else SignalOrange)
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
-                    CircularProgressIndicator(
-                        color = SignalOrange,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(32.dp)
+                    Text(
+                        text = topNotice,
+                        color = VoidBlack,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
         }
 
-        // Tactile Control Deck: GALERİ | TOPLU | MECHANICAL SHUTTER | SIFIRLA
-        Row(
+        // Layer 4: Bottom Camera Control Deck (Frosted Glass over Full-Screen Viewfinder)
+        Column(
             modifier = Modifier
+                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                InstrumentButton(
-                    label = "GALERİ",
+            // Floating summary pill when a scan result exists
+            scanResult?.takeIf { it.error == null }?.let { res ->
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .hazeEffect(state = hazeState, style = darkGlassStyle(0.72f))
+                        .border(1.dp, InkPrimary.copy(alpha = 0.18f), CircleShape)
+                        .clickable {
+                            resultSheetTab = 0
+                            showResultSheet = true
+                        }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "${res.objects.size} eşya",
+                        color = InkPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    res.meta?.let { m ->
+                        Text(
+                            text = "${m.inferenceMs} ms",
+                            color = TelemetryGreen,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Text(
+                        text = "JSON Gör ↑",
+                        color = SignalOrange,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            // Optical 1x / 2x / 3x zoom pill (only when live camera is active)
+            if (staticBitmap == null && hasCameraPermission) {
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .hazeEffect(state = hazeState, style = darkGlassStyle(0.58f))
+                        .border(1.dp, InkPrimary.copy(alpha = 0.14f), CircleShape)
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf(1f to "1×", 2f to "2×", 3f to "3×").forEach { (z, label) ->
+                        val active = zoomRatio == z
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (active) InkPrimary else Color.Transparent)
+                                .clickable { zoomRatio = z }
+                                .padding(horizontal = 12.dp, vertical = 5.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (active) VoidBlack else InkSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Balanced 5-slot camera deck
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                GlassIconButton(
+                    icon = Icons.Default.PhotoLibrary,
+                    contentDescription = "Galeri",
+                    hazeState = hazeState,
+                    size = 46.dp,
                     onClick = {
                         photoPicker.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
                     }
                 )
-                InstrumentButton(
-                    label = "TOPLU",
+
+                GlassIconButton(
+                    icon = Icons.Default.Collections,
+                    contentDescription = "Toplu Tarama",
+                    hazeState = hazeState,
+                    size = 44.dp,
                     enabled = modelReady && !isProcessing,
                     onClick = {
                         batchPicker.launch(
@@ -705,84 +733,105 @@ fun MirageLensApp(
                         )
                     }
                 )
-            }
 
-            // Leica-style dual-ring mechanical shutter button
-            val shutterEnabled = modelReady && hasCameraPermission && !isProcessing
-            Box(
-                modifier = Modifier
-                    .size(58.dp)
-                    .border(2.dp, if (shutterEnabled) InkPrimary else HairlineStrong, CircleShape)
-                    .padding(4.dp)
-                    .background(if (shutterEnabled) SignalOrange else RecessedSurface, CircleShape)
-                    .clickable(enabled = shutterEnabled) {
-                        vibrateShort(context, 25L)
-                        staticBitmap = null
-                        isLiveMode = false
-                        selectedObjectIndex = null
-                        imageCapture.takePicture(
-                            ContextCompat.getMainExecutor(context),
-                            object : ImageCapture.OnImageCapturedCallback() {
-                                override fun onCaptureSuccess(image: ImageProxy) {
-                                    val rot = image.imageInfo.rotationDegrees
-                                    val buf = image.planes[0].buffer
-                                    val bytes = ByteArray(buf.remaining())
-                                    buf.get(bytes)
-                                    image.close()
-                                    analyzeEncodedBytes(bytes, rot)
-                                }
-
-                                override fun onError(exception: ImageCaptureException) {
-                                    scanResult = MirageScanResult(
-                                        rawJson = """{"error": "${exception.message}"}""",
-                                        scene = "",
-                                        objects = emptyList(),
-                                        text = emptyList(),
-                                        relations = emptyList(),
-                                        events = emptyList(),
-                                        formJson = null,
-                                        meta = null,
-                                        error = exception.message
-                                    )
-                                }
-                            }
-                        )
-                    },
-                contentAlignment = Alignment.Center
-            ) {
+                // Tactile flagship camera shutter
+                val shutterEnabled = modelReady && hasCameraPermission && !isProcessing
                 Box(
                     modifier = Modifier
-                        .size(14.dp)
-                        .border(1.5.dp, VoidBlack, CircleShape)
-                )
-            }
+                        .size(72.dp)
+                        .border(3.dp, if (shutterEnabled) InkPrimary else InkMuted, CircleShape)
+                        .padding(5.dp)
+                        .clip(CircleShape)
+                        .background(if (shutterEnabled) InkPrimary else InkMuted.copy(alpha = 0.35f))
+                        .clickable(enabled = shutterEnabled) {
+                            vibrateShort(context, 25L)
+                            staticBitmap = null
+                            isLiveMode = false
+                            selectedObjectIndex = null
+                            imageCapture.takePicture(
+                                ContextCompat.getMainExecutor(context),
+                                object : ImageCapture.OnImageCapturedCallback() {
+                                    override fun onCaptureSuccess(image: ImageProxy) {
+                                        val rot = image.imageInfo.rotationDegrees
+                                        val buf = image.planes[0].buffer
+                                        val bytes = ByteArray(buf.remaining())
+                                        buf.get(bytes)
+                                        image.close()
+                                        analyzeEncodedBytes(bytes, rot)
+                                    }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                InstrumentButton(
-                    label = "SIFIRLA",
+                                    override fun onError(exception: ImageCaptureException) {
+                                        Toast.makeText(context, "Çekim hatası: ${exception.message}", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            )
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isProcessing) {
+                        CircularProgressIndicator(
+                            color = VoidBlack,
+                            strokeWidth = 2.5.dp,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                }
+
+                GlassIconButton(
+                    icon = Icons.Default.History,
+                    contentDescription = "Geçmiş",
+                    hazeState = hazeState,
+                    size = 44.dp,
+                    badgeCount = history.size,
                     onClick = {
-                        staticBitmap = null
-                        lastImageBytes = null
-                        selectedObjectIndex = null
-                        alertBanner = null
-                        scanResult = null
+                        resultSheetTab = 2
+                        showResultSheet = true
                     }
                 )
+
+                if (staticBitmap != null) {
+                    GlassIconButton(
+                        icon = Icons.Default.Close,
+                        contentDescription = "Kameraya Dön",
+                        hazeState = hazeState,
+                        size = 46.dp,
+                        onClick = {
+                            staticBitmap = null
+                            lastImageBytes = null
+                            selectedObjectIndex = null
+                            alertBanner = null
+                            scanResult = null
+                        }
+                    )
+                } else {
+                    GlassIconButton(
+                        icon = Icons.Default.DataObject,
+                        contentDescription = "JSON Çıktısı",
+                        hazeState = hazeState,
+                        size = 46.dp,
+                        enabled = scanResult != null,
+                        active = scanResult != null,
+                        onClick = {
+                            resultSheetTab = 1
+                            showResultSheet = true
+                        }
+                    )
+                }
             }
         }
+    }
 
+    // Conditionally composed sheets (never swallow touches when closed)
+    if (showResultSheet) {
         val selectedObj = selectedObjectIndex?.let { idx ->
             scanResult?.objects?.getOrNull(idx)
         }
-
-        // Bottom Instrument Telemetry, Syntax-Highlighted JSON & History
-        ResultPanel(
+        ResultSheet(
+            initialTab = resultSheetTab,
             result = scanResult,
             selectedObject = selectedObj,
             canDetailCrop = lastImageBytes != null && !isLiveMode,
             history = history,
-            isProcessing = isProcessing,
-            batchProgressText = batchProgressText,
             onDetailCrop = { obj -> runDetailCrop(obj) },
             onExportJson = { json ->
                 pendingExportText = json
@@ -802,7 +851,39 @@ fun MirageLensApp(
             onClearHistory = {
                 scope.launch { history = historyStore.clear() }
             },
-            modifier = Modifier.weight(0.90f)
+            onDismiss = { showResultSheet = false }
+        )
+    }
+
+    if (showSettings) {
+        SettingsSheet(
+            settings = settings,
+            lanIpAddress = lanIp,
+            lanRunning = lanRunning,
+            onToggleLan = { enable ->
+                scope.launch(Dispatchers.IO) {
+                    if (enable) {
+                        val port = MirageBridge.nativeStartLanServer(settings.lanPort)
+                        val ip = NetworkHelpers.getLocalIpv4Address()
+                        withContext(Dispatchers.Main) {
+                            lanIp = ip
+                            lanRunning = port > 0
+                            settings = settings.copy(lanServerEnabled = lanRunning)
+                            if (!lanRunning) {
+                                Toast.makeText(context, "LAN sunucusu başlatılamadı", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    } else {
+                        MirageBridge.nativeStopLanServer()
+                        withContext(Dispatchers.Main) {
+                            lanRunning = false
+                            settings = settings.copy(lanServerEnabled = false)
+                        }
+                    }
+                }
+            },
+            onUpdate = { settings = it },
+            onDismiss = { showSettings = false }
         )
     }
 }
