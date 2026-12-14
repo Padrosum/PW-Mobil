@@ -1,30 +1,113 @@
 <p align="center">
-  <img src="assets/icon.png" width="128" height="128" alt="Padros' Watcher Icon" />
+  <img src="assets/icon.png" width="144" height="144" alt="Padros' Watcher App Icon" />
 </p>
 
-# Padros' Watcher (PW-Mobil · Galaxy S25 · Rust + Cactus Mirage)
+<h1 align="center">Padros' Watcher (PW-Mobil)</h1>
 
-Tamamen çevrimdışı (on-device) çalışan, kamera ve galeriden seçilen fotoğraflardaki eşyaları tanıyıp yapılandırılmış **JSON** çıktısı üreten Android uygulaması.
+<p align="center">
+  <strong>100% offline, on-device Android vision-to-JSON scanner powered by Rust and Cactus Compute Mirage — tuned for Samsung Galaxy S25.</strong>
+</p>
 
-- **Model:** [Cactus-Compute/mirage](https://huggingface.co/Cactus-Compute/mirage) (~21.6 MB, 2-bit Cactus Quants, 51.3M parametre)
-- **Motor:** Cactus Runtime 4.2.2 (`libcactus.a` + `cactus.h`)
-- **Çekirdek:** Rust (`mirage-core`) — FFI, EXIF/rotasyon, hızlı 512px canvas boyutlandırma, CameraX `YUV_420_888` → RGB24 dönüştürücü, JSON şema normalizasyonu ve JNI köprüsü
-- **Arayüz:** İnce Kotlin + Jetpack Compose + CameraX (AMOLED siyah tema, bounding box overlay, Canlı Tarama, Fotoğraf Çek / Galeri, Kopyala & Paylaş JSON paneli)
+<p align="center">
+  <a href="https://github.com/Padrosum/PW-Mobil/releases/latest">
+    <img src="https://img.shields.io/github/v/release/Padrosum/PW-Mobil?style=flat-square&color=34D399" alt="Latest Release" />
+  </a>
+  <a href="https://github.com/Padrosum/PW-Mobil/actions">
+    <img src="https://img.shields.io/github/actions/workflow/status/Padrosum/PW-Mobil/android-apk.yml?style=flat-square&label=S25%20APK%20CI" alt="CI Status" />
+  </a>
+  <img src="https://img.shields.io/badge/Rust-mirage--core-orange?style=flat-square&logo=rust" alt="Rust" />
+  <img src="https://img.shields.io/badge/Android-API%2035%20%7C%20arm64--v8a-38BDF8?style=flat-square&logo=android" alt="Android 15" />
+  <a href="https://buymeacoffee.com/padrosum">
+    <img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-padrosum-FFDD00?style=flat-square&logo=buy-me-a-coffee&logoColor=black" alt="Buy Me a Coffee" />
+  </a>
+</p>
 
-## Samsung Galaxy S25 (Snapdragon 8 Elite) Optimizasyonları
+---
 
-1. **Saf `arm64-v8a` + ARMv9 SIMD:** `RUSTFLAGS` içinde `+neon,+dotprod,+i8mm` etkin.
-2. **Android 15 16KB Sayfa Hizalaması:** `-Wl,-z,max-page-size=16384` ve `extractNativeLibs="false"`.
-3. **Snapdragon 8 Elite Thread Profili:** Tek kare yüksek hız için `6T`, Canlı Tarama termal/pil dengesi için otomatik `4T` (`cactus_set_threads`).
-4. **Sıfır JPEG Kopyası (Canlı Tarama):** CameraX `YUV_420_888` kareleri doğrudan Rust'ta 512px Mirage canvas boyutuna indirilip RGB24'e çevrilir.
-5. **%100 Çevrimdışı APK:** `mirage.cact` (21.6 MB) sıkıştırılmadan (`noCompress`) APK `assets/` içine gömülür; internet gerekmez.
+## What is Padros' Watcher?
 
-## Örnek JSON Çıktısı
+**Padros' Watcher** turns your smartphone into a fast, private, zero-cloud visual perception tool. Point your camera at objects or pick any photo from your gallery, and it runs **[Cactus Compute Mirage](https://cactuscompute.com/blog/mirage)** (~21.6 MB, 2-bit quantized 51.3M-parameter Vision-Language Model) directly on your device to produce clean, structured **JSON** with:
+
+- **Scene descriptions** — natural language summary of what is in frame
+- **Object detection** — open-vocabulary labels, confidence scores, and normalized bounding boxes (`[ymin, xmin, ymax, xmax]` in `0..1000` space)
+- **Grouped summary** — unique labels, per-object counts (`coffee mug ×2`), and top detection
+- **OCR** — detected text lines with confidence scores
+- **Spatial relations** — how objects relate to each other in the scene
+- **Timing & telemetry metadata** — preprocess time, inference time, canvas size, and thread count
+
+No API keys. No cloud latency. No photos ever leave your phone.
+
+---
+
+## Highlights
+
+- **100% Offline APK (~26 MB):** `mirage.cact` (21.6 MB) is bundled uncompressed (`noCompress`) inside APK assets for instant local loading.
+- **Camera, Gallery & Live Scan:**
+  - Take a high-speed single shot with CameraX
+  - Pick photos from your gallery via Android Photo Picker (EXIF orientation auto-corrected)
+  - Toggle **Live Scan** for continuous real-time bounding boxes using zero-JPEG `YUV_420_888 → Rust` frame conversion
+- **Galaxy S25 (Snapdragon 8 Elite) Optimizations:**
+  - Pure `arm64-v8a` build with ARMv9 SIMD (`+neon,+dotprod,+i8mm`)
+  - Android 15 **16 KB page-size alignment** (`-Wl,-z,max-page-size=16384`, `zipalign -P 16` verified)
+  - Adaptive thread profiles (`4T` Cool / `6T` Fast / `8T` Max; auto-switches to `4T` in Live Scan)
+  - Quick **1x / 2x / 3x** optical zoom selector and **Torch** toggle for low-light scanning
+  - Pure `#000000` AMOLED UI tailored for Dynamic AMOLED 2X displays
+- **JSON Inspector, History & Export:**
+  - Copy formatted JSON to clipboard, share via Android Share Sheet, or save directly as a `.json` file
+  - On-device **Scan History** (last 50 scans stored locally)
+  - Live **Settings** dialog: confidence threshold slider (`10%–85%`), thread profile, language (`Auto / EN / TR`), OCR/Relations toggles, and custom keyword hints
+
+---
+
+## Download & Install (Galaxy S25 / Android `arm64-v8a`)
+
+Grab the ready-to-install APK from the **[Latest Release](https://github.com/Padrosum/PW-Mobil/releases/latest)**:
+
+- Direct APK: [`padros-watcher-s25-arm64.apk`](https://github.com/Padrosum/PW-Mobil/releases/latest/download/padros-watcher-s25-arm64.apk)
+
+Or install via ADB:
+
+```bash
+adb install -r padros-watcher-s25-arm64.apk
+```
+
+---
+
+## Architecture
+
+```text
+Android (Kotlin + Jetpack Compose + CameraX)
+  ├── Photo Capture / Photo Picker (JPEG/PNG/WebP + EXIF)
+  ├── Live Scan (CameraX ImageAnalysis YUV_420_888)
+  └── JNI Bridge (MirageBridge.kt)
+          │
+          ▼
+Rust Core (libmirage_core.so)
+  ├── preprocess.rs  ── Fast 512px canvas resize, rotation & fused YUV420→RGB24
+  ├── ffi.rs         ── Direct C FFI to Cactus Runtime 4.2.2 (libcactus.a)
+  └── schema.rs      ── Typed JSON normalization, summary counts & form support
+          │
+          ▼
+Cactus Engine 4.2.2 + Mirage (mirage.cact, 2-bit ~21.6 MB)
+```
+
+---
+
+## Example JSON Output
 
 ```json
 {
   "scene": "A wooden desk with a coffee mug and a laptop.",
   "object_count": 2,
+  "summary": {
+    "unique_labels": ["laptop", "coffee mug"],
+    "label_counts": {
+      "coffee mug": 1,
+      "laptop": 1
+    },
+    "top_object": "laptop",
+    "has_text": true
+  },
   "objects": [
     {
       "name": "laptop",
@@ -66,21 +149,44 @@ Tamamen çevrimdışı (on-device) çalışan, kamera ve galeriden seçilen foto
 }
 ```
 
-## GitHub Actions ile APK Alma (Lokalde Android SDK Kurmadan)
+---
 
-1. Bu klasörü bir GitHub deposuna push'la.
-2. GitHub → **Actions** → **Build Padros' Watcher APK (Galaxy S25 arm64-v8a)** akışı otomatik çalışır.
-3. Tamamlandığında **Artifacts** bölümünden `padros-watcher-s25-arm64.apk` dosyasını indirip Galaxy S25'e kur.
+## Building from Source
 
-## Masaüstünde Rust Çekirdeğini Test Etme
-
+### 1. Run Rust Unit Tests & Clippy
 ```bash
-# Birim testleri (harici kütüphane gerekmez)
 cargo test --manifest-path rust/Cargo.toml
-
-# Gerçek Mirage modeliyle Linux'ta CLI testi
-./scripts/fetch-cactus.sh linux-x86_64
-CACTUS_LIB_DIR=$PWD/vendor/cactus/linux-x86_64 \
-  cargo run --release --manifest-path rust/Cargo.toml -p mirage-cli -- \
-  vendor/cactus/models/mirage.cact foto.jpg
+cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
 ```
+
+### 2. Build Galaxy S25 `arm64-v8a` APK
+```bash
+# Fetch Cactus 4.2.2 (android-arm64) runtime + Mirage 2-bit weights
+./scripts/fetch-cactus.sh android-arm64
+mkdir -p android/app/src/main/assets
+cp vendor/cactus/models/mirage.cact android/app/src/main/assets/mirage.cact
+
+# Compile Rust JNI library (16KB page-aligned + ARMv9 SIMD)
+cd rust
+CACTUS_LIB_DIR="$PWD/../vendor/cactus/android-arm64" \
+RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 -C target-feature=+neon,+dotprod,+i8mm" \
+  cargo ndk -t arm64-v8a --platform 29 -o ../android/app/src/main/jniLibs build --release -p mirage-core
+
+# Assemble Release APK
+cd ../android
+gradle :app:assembleRelease --no-daemon
+```
+
+> Every push to `main` also builds and uploads `padros-watcher-s25-arm64.apk` automatically via [GitHub Actions](.github/workflows/android-apk.yml).
+
+---
+
+## Support
+
+If you find **Padros' Watcher** useful and want to support further open-source work, you can buy me a coffee:
+
+<p>
+  <a href="https://buymeacoffee.com/padrosum">
+    <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="44" />
+  </a>
+</p>
