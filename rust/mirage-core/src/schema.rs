@@ -79,6 +79,8 @@ impl DescribeConfig {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DetectedObject {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub track_id: Option<u32>,
     pub name: String,
     pub score: f32,
     /// Normalized [ymin, xmin, ymax, xmax] in 0..1000 space (Mirage convention).
@@ -135,6 +137,8 @@ pub struct MirageResult {
     pub relations: Vec<SpatialRelation>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub form: Option<Value>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub events: Vec<crate::tracker::WatchEvent>,
     pub meta: InferenceMeta,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raw_mirage: Option<Value>,
@@ -185,7 +189,12 @@ pub fn normalize_mirage_json(
                 continue;
             }
             let bbox = parse_bbox(item.get("bbox").or_else(|| item.get("box")));
-            objects.push(DetectedObject { name, score, bbox });
+            objects.push(DetectedObject {
+                track_id: None,
+                name,
+                score,
+                bbox,
+            });
         }
     }
     objects.sort_by(|a, b| {
@@ -293,6 +302,7 @@ pub fn normalize_mirage_json(
         text,
         relations,
         form,
+        events: Vec::new(),
         meta,
         raw_mirage: if include_raw { Some(raw) } else { None },
     })

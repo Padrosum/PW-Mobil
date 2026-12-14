@@ -57,6 +57,65 @@ pub fn decode_and_prepare_rgb(
     })
 }
 
+/// 2-Pass Detail Scan: decodes the original full-resolution image, rotates it,
+/// crops the normalized `[ymin, xmin, ymax, xmax]` (0..1000) bounding box with 12% padding,
+/// and resizes the cropped region to Mirage's native 512px canvas for high-detail re-inspection.
+pub fn decode_crop_and_prepare_rgb(
+    encoded: &[u8],
+    bbox_norm: [f32; 4],
+    max_side: u32,
+    rotation_degrees: i32,
+) -> Result<PreparedRgb, MirageError> {
+    if encoded.is_empty() {
+        return Err(MirageError::InvalidInput("empty image bytes".into()));
+    }
+
+    let img = image::load_from_memory(encoded)
+        .map_err(|e| MirageError::ImageDecode(e.to_string()))?;
+    let rotated = apply_rotation(img, rotation_degrees);
+    let full_w = rotated.width();
+    let full_h = rotated.height();
+
+    let ymin = (bbox_norm[0] / 1000.0).clamp(0.0, 1.0);
+    let xmin = (bbox_norm[1] / 1000.0).clamp(0.0, 1.0);
+    let ymax = (bbox_norm[2] / 1000.0).clamp(0.0, 1.0);
+    let xmax = (bbox_norm[3] / 1000.0).clamp(0.0, 1.0);
+
+    let pad_h = (ymax - ymin).max(0.02) * 0.12;
+    let pad_w = (xmax - xmin).max(0.02) * 0.12;
+
+    let x0 = (((xmin - pad_w).clamp(0.0, 1.0)) * full_w as f32).floor() as u32;
+    let y0 = (((ymin - pad_h).clamp(0.0, 1.0)) * full_h as f32).floor() as u32;
+    let x1 = (((xmax + pad_w).clamp(0.0, 1.0)) * full_w as f32).ceil() as u32;
+    let y1 = (((ymax + pad_h).clamp(0.0, 1.0)) * full_h as f32).ceil() as u32;
+
+    let crop_w = x1.saturating_sub(x0).max(8).min(full_w.saturating_sub(x0).max(1));
+    let crop_h = y1.saturating_sub(y0).max(8).min(full_h.saturating_sub(y0).max(1));
+
+    let cropped = rotated.crop_imm(x0, y0, crop_w, crop_h);
+    let target_max = if max_side == 0 {
+        MIRAGE_CANVAS_SIZE
+    } else {
+        max_side
+    };
+
+    let resized = if crop_w > target_max || crop_h > target_max {
+        cropped.resize(target_max, target_max, FilterType::Triangle)
+    } else {
+        cropped
+    };
+
+    let rgb_img = resized.to_rgb8();
+    let (width, height) = rgb_img.dimensions();
+    Ok(PreparedRgb {
+        rgb: rgb_img.into_raw(),
+        width,
+        height,
+        source_width: crop_w,
+        source_height: crop_h,
+    })
+}
+
 fn apply_rotation(img: DynamicImage, rotation_degrees: i32) -> DynamicImage {
     match rotation_degrees.rem_euclid(360) {
         90 => img.rotate90(),

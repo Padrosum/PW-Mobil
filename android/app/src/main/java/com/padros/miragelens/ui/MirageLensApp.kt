@@ -1,9 +1,14 @@
 package com.padros.miragelens.ui
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.Uri
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.util.Size
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -38,6 +43,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -55,6 +61,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -73,9 +80,12 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.padros.miragelens.camera.ImageHelpers
+import com.padros.miragelens.data.FormPreset
 import com.padros.miragelens.data.ModelRepository
+import com.padros.miragelens.data.NetworkHelpers
 import com.padros.miragelens.data.ScanHistoryEntry
 import com.padros.miragelens.data.ScanHistoryStore
+import com.padros.miragelens.model.DetectedObjectUi
 import com.padros.miragelens.model.MirageJsonParser
 import com.padros.miragelens.model.MirageScanResult
 import com.padros.miragelens.nativebridge.MirageBridge
@@ -87,6 +97,7 @@ import com.padros.miragelens.ui.theme.SurfaceElevated
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -96,6 +107,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 @Composable
 fun MirageLensApp(
     hasCameraPermission: Boolean,
+    incomingSharedUri: Uri?,
+    onConsumeSharedUri: () -> Unit,
     onRequestCameraPermission: () -> Unit
 ) {
     val context = LocalContext.current
@@ -111,14 +124,23 @@ fun MirageLensApp(
     var showSettings by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(WatcherSettings()) }
 
+    var lanRunning by remember { mutableStateOf(false) }
+    var lanIp by remember { mutableStateOf(NetworkHelpers.getLocalIpv4Address()) }
+    var alertBanner by remember { mutableStateOf<String?>(null) }
+    var batchProgressText by remember { mutableStateOf<String?>(null) }
+
     var torchEnabled by remember { mutableStateOf(false) }
     var zoomRatio by remember { mutableFloatStateOf(1f) }
     var boundCamera by remember { mutableStateOf<Camera?>(null) }
 
     var staticBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var lastImageBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var lastImageRotation by remember { mutableIntStateOf(0) }
+    var selectedObjectIndex by remember { mutableStateOf<Int?>(null) }
+
     var scanResult by remember { mutableStateOf<MirageScanResult?>(null) }
     var history by remember { mutableStateOf<List<ScanHistoryEntry>>(emptyList()) }
-    var pendingExportJson by remember { mutableStateOf<String?>(null) }
+    var pendingExportText by remember { mutableStateOf<String?>(null) }
 
     val imageCapture = remember {
         ImageCapture.Builder()
@@ -129,11 +151,15 @@ fun MirageLensApp(
     val liveBusy = remember { AtomicBoolean(false) }
 
     DisposableEffect(Unit) {
-        onDispose { analysisExecutor.shutdown() }
+        onDispose {
+            analysisExecutor.shutdown()
+            MirageBridge.nativeStopLanServer()
+        }
     }
 
     LaunchedEffect(Unit) {
         history = historyStore.loadAll()
+        lanRunning = MirageBridge.nativeIsLanServerRunning()
         val init = repo.ensureInitialized(settings.threads)
         init.onSuccess {
             modelReady = true
@@ -146,7 +172,10 @@ fun MirageLensApp(
     LaunchedEffect(isLiveMode, settings.threads, modelReady) {
         if (modelReady) {
             val targetThreads = if (isLiveMode) ModelRepository.S25_LIVE_THREADS else settings.threads
-            withContext(Dispatchers.IO) { MirageBridge.nativeSetThreads(targetThreads) }
+            withContext(Dispatchers.IO) {
+                MirageBridge.nativeSetThreads(targetThreads)
+                if (isLiveMode) MirageBridge.nativeResetTracker()
+            }
         }
     }
 
@@ -158,12 +187,12 @@ fun MirageLensApp(
         boundCamera?.cameraControl?.setZoomRatio(zoomRatio)
     }
 
-    // Export JSON file via Android Storage Access Framework
+    // Export .json or .jsonl file via Storage Access Framework
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri: Uri? ->
-        val content = pendingExportJson
-        pendingExportJson = null
+        val content = pendingExportText
+        pendingExportText = null
         if (uri != null && content != null) {
             scope.launch(Dispatchers.IO) {
                 runCatching {
@@ -172,7 +201,7 @@ fun MirageLensApp(
                     }
                 }.onSuccess {
                     withContext(Dispatchers.Main) {
-                        Toast.makeText(context, "JSON dosyası kaydedildi", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Dosya kaydedildi", Toast.LENGTH_SHORT).show()
                     }
                 }.onFailure { err ->
                     withContext(Dispatchers.Main) {
@@ -188,6 +217,10 @@ fun MirageLensApp(
         scope.launch {
             isProcessing = true
             isLiveMode = false
+            selectedObjectIndex = null
+            lastImageBytes = bytes
+            lastImageRotation = rotationDegrees
+
             val bitmap = withContext(Dispatchers.Default) {
                 decodeRotatedBitmap(bytes, rotationDegrees)
             }
@@ -198,7 +231,8 @@ fun MirageLensApp(
                 includeText = settings.includeText,
                 includeRelations = settings.includeRelations,
                 language = settings.language.ifBlank { null },
-                keywords = settings.keywords.ifBlank { null }
+                keywords = settings.keywords.ifBlank { null },
+                formSchemaJson = settings.activeFormSchema()
             )
             val rawJson = withContext(Dispatchers.IO) {
                 MirageBridge.nativeDescribeImage(bytes, rotationDegrees, configJson)
@@ -209,6 +243,59 @@ fun MirageLensApp(
                 history = historyStore.append(parsed)
             }
             isProcessing = false
+        }
+    }
+
+    // 2-Pass Detail Crop re-scan of a tapped bounding box
+    fun runDetailCrop(obj: DetectedObjectUi) {
+        val bytes = lastImageBytes ?: return
+        val bbox = obj.bbox ?: return
+        if (!modelReady || isProcessing) return
+        scope.launch {
+            isProcessing = true
+            val configJson = repo.buildConfigJson(
+                confidenceThreshold = (settings.confidenceThreshold * 0.8f).coerceAtLeast(0.10f),
+                includeText = true,
+                includeRelations = settings.includeRelations,
+                language = settings.language.ifBlank { null },
+                keywords = settings.keywords.ifBlank { null },
+                formSchemaJson = settings.activeFormSchema()
+            )
+            val rawJson = withContext(Dispatchers.IO) {
+                MirageBridge.nativeDescribeCrop(
+                    bytes,
+                    lastImageRotation,
+                    bbox[0],
+                    bbox[1],
+                    bbox[2],
+                    bbox[3],
+                    configJson
+                )
+            }
+            val parsed = MirageJsonParser.parse(rawJson)
+            scanResult = parsed
+            selectedObjectIndex = null
+            if (parsed.error == null) {
+                history = historyStore.append(parsed)
+            }
+            isProcessing = false
+        }
+    }
+
+    // Handle incoming Share -> Padros' Watcher intent once model is ready
+    LaunchedEffect(incomingSharedUri, modelReady) {
+        if (incomingSharedUri != null && modelReady) {
+            val uri = incomingSharedUri
+            onConsumeSharedUri()
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    ImageHelpers.readImageBytesAndRotation(context, uri)
+                }
+            }.onSuccess { (bytes, rotation) ->
+                analyzeEncodedBytes(bytes, rotation)
+            }.onFailure { err ->
+                Toast.makeText(context, "Paylaşılan fotoğraf açılamadı: ${err.message}", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -230,6 +317,8 @@ fun MirageLensApp(
                         objects = emptyList(),
                         text = emptyList(),
                         relations = emptyList(),
+                        events = emptyList(),
+                        formJson = null,
                         meta = null,
                         error = err.message
                     )
@@ -238,9 +327,79 @@ fun MirageLensApp(
         }
     }
 
+    // Batch Scan (Pick multiple photos -> sequential Rust inference -> export .jsonl)
+    val batchPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(50)
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty() && modelReady && !isProcessing) {
+            scope.launch {
+                isProcessing = true
+                isLiveMode = false
+                val lines = mutableListOf<String>()
+                val configJson = repo.buildConfigJson(
+                    confidenceThreshold = settings.confidenceThreshold,
+                    includeText = settings.includeText,
+                    includeRelations = settings.includeRelations,
+                    language = settings.language.ifBlank { null },
+                    keywords = settings.keywords.ifBlank { null },
+                    formSchemaJson = settings.activeFormSchema()
+                )
+                uris.forEachIndexed { idx, uri ->
+                    batchProgressText = "Toplu tarama: ${idx + 1}/${uris.size}..."
+                    runCatching {
+                        withContext(Dispatchers.IO) {
+                            val (bytes, rot) = ImageHelpers.readImageBytesAndRotation(context, uri)
+                            val raw = MirageBridge.nativeDescribeImage(bytes, rot, configJson)
+                            val compact = JSONObject(raw).apply {
+                                put("batch_index", idx)
+                                put("source_uri", uri.toString())
+                            }.toString()
+                            compact to raw
+                        }
+                    }.onSuccess { (jsonlLine, raw) ->
+                        lines.add(jsonlLine)
+                        scanResult = MirageJsonParser.parse(raw)
+                    }
+                }
+                batchProgressText = null
+                isProcessing = false
+                if (lines.isNotEmpty()) {
+                    pendingExportText = lines.joinToString("\n") + "\n"
+                    val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+                    Toast.makeText(context, "${lines.size} fotoğraf tarandı — .jsonl kaydediliyor", Toast.LENGTH_SHORT).show()
+                    exportLauncher.launch("padros-watcher-batch-$stamp.jsonl")
+                }
+            }
+        }
+    }
+
     if (showSettings) {
         SettingsDialog(
             settings = settings,
+            lanIpAddress = lanIp,
+            lanRunning = lanRunning,
+            onToggleLan = { enable ->
+                scope.launch(Dispatchers.IO) {
+                    if (enable) {
+                        val port = MirageBridge.nativeStartLanServer(settings.lanPort)
+                        val ip = NetworkHelpers.getLocalIpv4Address()
+                        withContext(Dispatchers.Main) {
+                            lanIp = ip
+                            lanRunning = port > 0
+                            settings = settings.copy(lanServerEnabled = lanRunning)
+                            if (!lanRunning) {
+                                Toast.makeText(context, "LAN sunucusu başlatılamadı", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    } else {
+                        MirageBridge.nativeStopLanServer()
+                        withContext(Dispatchers.Main) {
+                            lanRunning = false
+                            settings = settings.copy(lanServerEnabled = false)
+                        }
+                    }
+                }
+            },
             onUpdate = { settings = it },
             onDismiss = { showSettings = false }
         )
@@ -261,16 +420,33 @@ fun MirageLensApp(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column {
-                Text(
-                    text = "Padros' Watcher",
-                    color = Color.White,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Padros' Watcher",
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (lanRunning) {
+                        Text(
+                            text = "LAN:${settings.lanPort}",
+                            color = AmoledBlack,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .background(AccentEmerald, RoundedCornerShape(6.dp))
+                                .padding(horizontal = 5.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                val presetSuffix = if (settings.formPreset != FormPreset.NONE) " · ${settings.formPreset.label}" else ""
                 Text(
                     text = when {
                         modelError != null -> "Model hatası: $modelError"
-                        modelReady -> "S25 · Mirage 2-bit · ${if (isLiveMode) 4 else settings.threads}T"
+                        modelReady -> "S25 · Mirage 2-bit · ${if (isLiveMode) 4 else settings.threads}T$presetSuffix"
                         else -> "Mirage yükleniyor..."
                     },
                     color = if (modelError != null) Color(0xFFFB7185) else AccentEmerald,
@@ -287,6 +463,8 @@ fun MirageLensApp(
                     onClick = {
                         if (modelReady) {
                             staticBitmap = null
+                            selectedObjectIndex = null
+                            alertBanner = null
                             isLiveMode = !isLiveMode
                         }
                     },
@@ -301,7 +479,10 @@ fun MirageLensApp(
                 )
 
                 IconButton(
-                    onClick = { showSettings = true },
+                    onClick = {
+                        lanIp = NetworkHelpers.getLocalIpv4Address()
+                        showSettings = true
+                    },
                     modifier = Modifier
                         .size(36.dp)
                         .background(SurfaceElevated, CircleShape)
@@ -316,11 +497,11 @@ fun MirageLensApp(
             }
         }
 
-        // Camera preview OR selected/captured photo + Bounding Box Overlay + S25 Zoom/Torch HUD
+        // Camera preview OR selected/captured photo + Interactive Bounding Box Overlay + S25 Zoom/Torch HUD
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1.15f)
+                .weight(1.12f)
                 .padding(horizontal = 10.dp)
                 .clip(RoundedCornerShape(18.dp))
                 .background(SurfaceElevated),
@@ -369,8 +550,24 @@ fun MirageLensApp(
                                 cfg
                             )
                             val parsed = MirageJsonParser.parse(rawJson)
+
+                            // Watcher target alert check on "entered" events
+                            val targets = settings.watchTargets
+                                .split(",")
+                                .map { it.trim().lowercase() }
+                                .filter { it.isNotEmpty() }
+                            val hit = if (targets.isNotEmpty()) {
+                                parsed.events.firstOrNull { ev ->
+                                    ev.kind == "entered" && targets.any { t -> ev.name.lowercase().contains(t) }
+                                }
+                            } else null
+
                             scope.launch(Dispatchers.Main) {
                                 scanResult = parsed
+                                if (hit != null) {
+                                    alertBanner = "ALARM: ${hit.name} (#${hit.trackId}) görüldü!"
+                                    vibrateShort(context)
+                                }
                             }
                         } catch (_: Exception) {
                             imageProxy.close()
@@ -389,11 +586,30 @@ fun MirageLensApp(
                 }
             }
 
-            // Bounding box overlay
+            // Interactive bounding box overlay
             scanResult?.objects?.let { objs ->
                 if (objs.isNotEmpty()) {
-                    DetectionOverlay(objects = objs)
+                    DetectionOverlay(
+                        objects = objs,
+                        selectedIndex = selectedObjectIndex,
+                        onSelectObject = { idx -> selectedObjectIndex = idx }
+                    )
                 }
+            }
+
+            // Live Watcher target alert banner
+            alertBanner?.let { msg ->
+                Text(
+                    text = msg,
+                    color = AmoledBlack,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(10.dp)
+                        .background(AccentAmber, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                )
             }
 
             // Camera HUD overlays: S25 1x/2x/3x optical zoom + Torch button
@@ -423,9 +639,8 @@ fun MirageLensApp(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     listOf(1f to "1x", 2f to "2x", 3f to "3x").forEach { (z, label) ->
-                        val active = zoomRatio == z
                         FilterChip(
-                            selected = active,
+                            selected = zoomRatio == z,
                             onClick = { zoomRatio = z },
                             label = { Text(label, fontSize = 11.sp) }
                         )
@@ -445,11 +660,11 @@ fun MirageLensApp(
             }
         }
 
-        // Action row: Gallery | Shutter | Reset to Camera
+        // Action row: Gallery | Batch | Shutter | Reset
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 8.dp, horizontal = 24.dp),
+                .padding(vertical = 8.dp, horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
@@ -460,10 +675,24 @@ fun MirageLensApp(
                     )
                 },
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(46.dp)
                     .background(SurfaceElevated, CircleShape)
             ) {
                 Icon(Icons.Default.PhotoLibrary, contentDescription = "Galeriden Seç", tint = AccentCyan)
+            }
+
+            IconButton(
+                enabled = modelReady && !isProcessing,
+                onClick = {
+                    batchPicker.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                },
+                modifier = Modifier
+                    .size(46.dp)
+                    .background(SurfaceElevated, CircleShape)
+            ) {
+                Icon(Icons.Default.Collections, contentDescription = "Toplu Tarama (Batch)", tint = AccentAmber)
             }
 
             IconButton(
@@ -471,6 +700,7 @@ fun MirageLensApp(
                 onClick = {
                     staticBitmap = null
                     isLiveMode = false
+                    selectedObjectIndex = null
                     imageCapture.takePicture(
                         ContextCompat.getMainExecutor(context),
                         object : ImageCapture.OnImageCapturedCallback() {
@@ -490,6 +720,8 @@ fun MirageLensApp(
                                     objects = emptyList(),
                                     text = emptyList(),
                                     relations = emptyList(),
+                                    events = emptyList(),
+                                    formJson = null,
                                     meta = null,
                                     error = exception.message
                                 )
@@ -498,7 +730,7 @@ fun MirageLensApp(
                     )
                 },
                 modifier = Modifier
-                    .size(64.dp)
+                    .size(62.dp)
                     .border(3.dp, AccentEmerald, CircleShape)
                     .padding(5.dp)
                     .background(Color.White, CircleShape)
@@ -513,28 +745,41 @@ fun MirageLensApp(
             IconButton(
                 onClick = {
                     staticBitmap = null
+                    lastImageBytes = null
+                    selectedObjectIndex = null
+                    alertBanner = null
                     scanResult = null
                 },
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(46.dp)
                     .background(SurfaceElevated, CircleShape)
             ) {
                 Icon(Icons.Default.Refresh, contentDescription = "Kameraya Dön", tint = Color.White)
             }
         }
 
+        val selectedObj = selectedObjectIndex?.let { idx ->
+            scanResult?.objects?.getOrNull(idx)
+        }
+
         // Bottom results, JSON inspector & scan history sheet
         ResultPanel(
             result = scanResult,
+            selectedObject = selectedObj,
+            canDetailCrop = lastImageBytes != null && !isLiveMode,
             history = history,
             isProcessing = isProcessing,
+            batchProgressText = batchProgressText,
+            onDetailCrop = { obj -> runDetailCrop(obj) },
             onExportJson = { json ->
-                pendingExportJson = json
+                pendingExportText = json
                 val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
                 exportLauncher.launch("padros-watcher-$stamp.json")
             },
             onSelectHistory = { entry ->
                 staticBitmap = null
+                lastImageBytes = null
+                selectedObjectIndex = null
                 isLiveMode = false
                 scanResult = MirageJsonParser.parse(entry.rawJson)
             },
@@ -544,7 +789,7 @@ fun MirageLensApp(
             onClearHistory = {
                 scope.launch { history = historyStore.clear() }
             },
-            modifier = Modifier.weight(0.90f)
+            modifier = Modifier.weight(0.92f)
         )
     }
 }
@@ -613,4 +858,17 @@ private fun decodeRotatedBitmap(bytes: ByteArray, rotationDegrees: Int): Bitmap?
     if (rotationDegrees % 360 == 0) return raw
     val matrix = Matrix().apply { postRotate(rotationDegrees.toFloat()) }
     return Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
+}
+
+private fun vibrateShort(context: Context) {
+    runCatching {
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
+            vm.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+        }
+        vibrator.vibrate(VibrationEffect.createOneShot(90L, VibrationEffect.DEFAULT_AMPLITUDE))
+    }
 }

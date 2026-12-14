@@ -42,10 +42,21 @@ No API keys. No cloud latency. No photos ever leave your phone.
 ## Highlights
 
 - **100% Offline APK (~26 MB):** `mirage.cact` (21.6 MB) is bundled uncompressed (`noCompress`) inside APK assets for instant local loading.
-- **Camera, Gallery & Live Scan:**
+- **Camera, Gallery, Batch & Share Target:**
   - Take a high-speed single shot with CameraX
   - Pick photos from your gallery via Android Photo Picker (EXIF orientation auto-corrected)
+  - **Batch Scan (`PickMultipleVisualMedia`):** scan up to 50 photos sequentially in Rust and export a single `.jsonl` dataset
+  - **Share → Padros' Watcher (`ACTION_SEND`):** share any image directly from Gallery, WhatsApp, or Files
   - Toggle **Live Scan** for continuous real-time bounding boxes using zero-JPEG `YUV_420_888 → Rust` frame conversion
+- **True "Watcher" Tracking & Target Alerts:**
+  - On-device Rust **IoU + EMA tracker** assigns stable `#track_id`s, smooths live bounding boxes, and emits `entered` / `exited` JSON events
+  - Optional vibration + HUD banner alerts when watched targets (e.g. `person, cat, keys`) enter the frame
+- **Interactive 2-Pass Detail Crop:**
+  - Tap any detected bounding box to focus its metadata and trigger a **Detail Crop** re-scan directly from the full-resolution source image for sharper small-object and OCR accuracy
+- **JSON Schema / Form Presets (Mirage Constrained Extraction):**
+  - Switch between *Standard*, *Item Card*, *Document / Label*, *Artifact / Catalog*, or a *Custom JSON Schema* right inside Settings
+- **S25 → PC LAN JSON Bridge (Zero-Dependency Rust HTTP/SSE):**
+  - Toggle the built-in local server (`http://<S25-IP>:8765/latest` and `/stream`) to pipe live JSON detections over Wi-Fi to desktop scripts or AI agents
 - **Galaxy S25 (Snapdragon 8 Elite) Optimizations:**
   - Pure `arm64-v8a` build with ARMv9 SIMD (`+neon,+dotprod,+i8mm`)
   - Android 15 **16 KB page-size alignment** (`-Wl,-z,max-page-size=16384`, `zipalign -P 16` verified)
@@ -83,9 +94,11 @@ Android (Kotlin + Jetpack Compose + CameraX)
           │
           ▼
 Rust Core (libmirage_core.so)
-  ├── preprocess.rs  ── Fast 512px canvas resize, rotation & fused YUV420→RGB24
+  ├── preprocess.rs  ── Fast 512px canvas resize, 2-pass bbox crop & fused YUV420→RGB24
+  ├── tracker.rs     ── IoU + EMA box smoothing, stable track IDs & enter/exit events
+  ├── lan_server.rs  ── Zero-dependency local HTTP (/latest) & SSE (/stream) bridge
   ├── ffi.rs         ── Direct C FFI to Cactus Runtime 4.2.2 (libcactus.a)
-  └── schema.rs      ── Typed JSON normalization, summary counts & form support
+  └── schema.rs      ── Typed JSON normalization, summary counts & Mirage form support
           │
           ▼
 Cactus Engine 4.2.2 + Mirage (mirage.cact, 2-bit ~21.6 MB)

@@ -56,7 +56,8 @@ class ModelRepository(private val context: Context) {
         includeText: Boolean = true,
         includeRelations: Boolean = true,
         language: String? = null,
-        keywords: String? = null
+        keywords: String? = null,
+        formSchemaJson: String? = null
     ): String {
         val sections = JSONArray().apply {
             put("scene")
@@ -73,6 +74,11 @@ class ModelRepository(private val context: Context) {
             }
             if (!keywords.isNullOrBlank()) {
                 put("keywords", keywords.trim())
+            }
+            if (!formSchemaJson.isNullOrBlank()) {
+                runCatching { JSONObject(formSchemaJson) }.onSuccess { formObj ->
+                    put("form", formObj)
+                }
             }
         }.toString()
     }

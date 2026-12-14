@@ -26,7 +26,9 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.padros.miragelens.data.ScanHistoryEntry
+import com.padros.miragelens.model.DetectedObjectUi
 import com.padros.miragelens.model.MirageScanResult
 import com.padros.miragelens.ui.theme.AccentAmber
 import com.padros.miragelens.ui.theme.AccentCyan
@@ -60,8 +63,12 @@ import com.padros.miragelens.ui.theme.TextSecondary
 @Composable
 fun ResultPanel(
     result: MirageScanResult?,
+    selectedObject: DetectedObjectUi?,
+    canDetailCrop: Boolean,
     history: List<ScanHistoryEntry>,
     isProcessing: Boolean,
+    batchProgressText: String?,
+    onDetailCrop: (DetectedObjectUi) -> Unit,
     onExportJson: (String) -> Unit,
     onSelectHistory: (ScanHistoryEntry) -> Unit,
     onDeleteHistory: (Long) -> Unit,
@@ -92,18 +99,18 @@ fun ResultPanel(
                         onClick = { selectedTab = 0 },
                         label = {
                             val count = result?.objects?.size ?: 0
-                            Text("Eşyalar ($count)", fontSize = 12.sp)
+                            Text("Eşyalar ($count)", fontSize = 11.sp)
                         }
                     )
                     FilterChip(
                         selected = selectedTab == 1,
                         onClick = { selectedTab = 1 },
-                        label = { Text("JSON", fontSize = 12.sp) }
+                        label = { Text("JSON", fontSize = 11.sp) }
                     )
                     FilterChip(
                         selected = selectedTab == 2,
                         onClick = { selectedTab = 2 },
-                        label = { Text("Geçmiş (${history.size})", fontSize = 12.sp) }
+                        label = { Text("Geçmiş (${history.size})", fontSize = 11.sp) }
                     )
                 }
 
@@ -123,39 +130,49 @@ fun ResultPanel(
                         Spacer(Modifier.width(2.dp))
                         IconButton(
                             onClick = { copyJson(context, result.rawJson) },
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(32.dp)
                         ) {
                             Icon(
                                 Icons.Default.ContentCopy,
                                 contentDescription = "JSON Kopyala",
                                 tint = AccentCyan,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(17.dp)
                             )
                         }
                         IconButton(
                             onClick = { onExportJson(result.rawJson) },
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(32.dp)
                         ) {
                             Icon(
                                 Icons.Default.SaveAlt,
                                 contentDescription = ".json Kaydet",
                                 tint = AccentAmber,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(17.dp)
                             )
                         }
                         IconButton(
                             onClick = { shareJson(context, result.rawJson) },
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(32.dp)
                         ) {
                             Icon(
                                 Icons.Default.Share,
                                 contentDescription = "JSON Paylaş",
                                 tint = AccentCyan,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(17.dp)
                             )
                         }
                     }
                 }
+            }
+
+            if (batchProgressText != null) {
+                Text(
+                    text = batchProgressText,
+                    color = AccentAmber,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
             }
 
             Spacer(Modifier.height(6.dp))
@@ -164,7 +181,7 @@ fun ResultPanel(
                 selectedTab == 2 -> {
                     if (history.isEmpty()) {
                         Text(
-                            text = "Henüz kayıtlı tarama yok. Fotoğraf çektiğinde veya galeriden analiz ettiğinde buraya eklenir.",
+                            text = "Henüz kayıtlı tarama yok. Fotoğraf çektiğinde, galeriden analiz ettiğinde veya Paylaş → Padros' Watcher yaptığında buraya eklenir.",
                             color = TextSecondary,
                             fontSize = 13.sp,
                             modifier = Modifier.padding(vertical = 12.dp)
@@ -241,7 +258,7 @@ fun ResultPanel(
                         text = if (isProcessing) {
                             "Mirage analiz ediyor..."
                         } else {
-                            "Fotoğraf çek, galeriden seç veya Canlı Tarama'yı aç."
+                            "Fotoğraf çek, galeriden seç, çoklu tara veya Canlı Watcher'ı aç."
                         },
                         color = TextSecondary,
                         fontSize = 13.sp,
@@ -265,6 +282,46 @@ fun ResultPanel(
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        // Selected box detail card + 2-Pass Detail Crop button
+                        if (selectedObject != null) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(SurfaceElevated, RoundedCornerShape(10.dp))
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Seçili: ${selectedObject.name} (${(selectedObject.score * 100).toInt()}%)",
+                                        color = AccentEmerald,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp
+                                    )
+                                    selectedObject.bbox?.let { b ->
+                                        Text(
+                                            text = "bbox: [${b[0].toInt()}, ${b[1].toInt()}, ${b[2].toInt()}, ${b[3].toInt()}]",
+                                            color = TextSecondary,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                }
+                                if (canDetailCrop && selectedObject.bbox != null) {
+                                    FilledTonalButton(onClick = { onDetailCrop(selectedObject) }) {
+                                        Icon(
+                                            Icons.Default.ZoomIn,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Yakından Tara", fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                        }
+
                         if (result.scene.isNotBlank()) {
                             Text(
                                 text = result.scene,
@@ -273,8 +330,32 @@ fun ResultPanel(
                             )
                         }
 
+                        if (result.formJson != null) {
+                            Text(
+                                text = "Form: ${result.formJson}",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                color = AccentAmber,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(Color(0xFF0A0D10), RoundedCornerShape(8.dp))
+                                    .padding(8.dp)
+                            )
+                        }
+
+                        if (result.events.isNotEmpty()) {
+                            Text(
+                                text = "Olaylar: " + result.events.joinToString(" · ") {
+                                    val arrow = if (it.kind == "entered") "+" else "-"
+                                    "$arrow#${it.trackId} ${it.name}"
+                                },
+                                color = AccentAmber,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+
                         if (result.objects.isNotEmpty()) {
-                            // Grouped summary counts + highest score per label
                             val grouped = result.objects.groupBy { it.name }
                             Row(
                                 modifier = Modifier

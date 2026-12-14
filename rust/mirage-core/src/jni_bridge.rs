@@ -1,13 +1,14 @@
 #![cfg(target_os = "android")]
 
 use jni::objects::{JByteArray, JClass, JString};
-use jni::sys::{jboolean, jint, jstring, JNI_FALSE, JNI_TRUE};
+use jni::sys::{jboolean, jfloat, jint, jstring, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
 
+use crate::lan_server;
 use crate::schema::DescribeConfig;
 use crate::{
-    describe_encoded_image, describe_yuv420_frame, init_model_from_file, is_model_loaded,
-    reset_engine, set_threads,
+    describe_cropped_image, describe_encoded_image, describe_yuv420_frame, init_model_from_file,
+    is_model_loaded, reset_engine, reset_tracker, set_threads,
 };
 
 fn init_logger_once() {
@@ -101,6 +102,82 @@ pub extern "system" fn Java_com_padros_miragelens_nativebridge_MirageBridge_nati
     _class: JClass,
 ) {
     reset_engine();
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_padros_miragelens_nativebridge_MirageBridge_nativeResetTracker(
+    _env: JNIEnv,
+    _class: JClass,
+) {
+    reset_tracker();
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_padros_miragelens_nativebridge_MirageBridge_nativeStartLanServer(
+    _env: JNIEnv,
+    _class: JClass,
+    port: jint,
+) -> jint {
+    init_logger_once();
+    match lan_server::start_server(port.clamp(0, 65535) as u16) {
+        Ok(actual_port) => {
+            log::info!("LAN JSON server started on port {actual_port}");
+            actual_port as jint
+        }
+        Err(e) => {
+            log::error!("LAN JSON server failed: {e}");
+            -1
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_padros_miragelens_nativebridge_MirageBridge_nativeStopLanServer(
+    _env: JNIEnv,
+    _class: JClass,
+) {
+    lan_server::stop_server();
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_padros_miragelens_nativebridge_MirageBridge_nativeIsLanServerRunning(
+    _env: JNIEnv,
+    _class: JClass,
+) -> jboolean {
+    if lan_server::is_running() {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
+}
+
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "system" fn Java_com_padros_miragelens_nativebridge_MirageBridge_nativeDescribeCrop(
+    mut env: JNIEnv,
+    _class: JClass,
+    image_bytes: JByteArray,
+    rotation_degrees: jint,
+    ymin: jfloat,
+    xmin: jfloat,
+    ymax: jfloat,
+    xmax: jfloat,
+    config_json: JString,
+) -> jstring {
+    init_logger_once();
+    let bytes = match env.convert_byte_array(&image_bytes) {
+        Ok(b) => b,
+        Err(e) => return to_jstring(&mut env, &error_json(&format!("byte array error: {e}"))),
+    };
+    let config = parse_config(&mut env, config_json);
+
+    match describe_cropped_image(&bytes, rotation_degrees, [ymin, xmin, ymax, xmax], &config) {
+        Ok(result) => match serde_json::to_string_pretty(&result) {
+            Ok(json_str) => to_jstring(&mut env, &json_str),
+            Err(e) => to_jstring(&mut env, &error_json(&format!("serialize error: {e}"))),
+        },
+        Err(e) => to_jstring(&mut env, &error_json(&e.to_string())),
+    }
 }
 
 #[no_mangle]
