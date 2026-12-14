@@ -5,39 +5,58 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.composables.core.ModalBottomSheet
+import com.composables.core.Scrim
+import com.composables.core.Sheet
+import com.composables.core.SheetDetent.Companion.FullyExpanded
+import com.composables.core.SheetDetent.Companion.Hidden
+import com.composables.core.rememberModalBottomSheetState
 import com.padros.miragelens.data.FormPreset
-import com.padros.miragelens.ui.theme.AccentCyan
-import com.padros.miragelens.ui.theme.AccentEmerald
-import com.padros.miragelens.ui.theme.SurfaceDark
-import com.padros.miragelens.ui.theme.SurfaceElevated
-import com.padros.miragelens.ui.theme.TextSecondary
+import com.padros.miragelens.ui.components.InstrumentButton
+import com.padros.miragelens.ui.components.InstrumentSectionHeader
+import com.padros.miragelens.ui.components.InstrumentToggle
+import com.padros.miragelens.ui.components.SegmentedRail
+import com.padros.miragelens.ui.components.SharpCorner
+import com.padros.miragelens.ui.theme.ChassisDark
+import com.padros.miragelens.ui.theme.Hairline
+import com.padros.miragelens.ui.theme.HairlineStrong
+import com.padros.miragelens.ui.theme.InkMuted
+import com.padros.miragelens.ui.theme.InkPrimary
+import com.padros.miragelens.ui.theme.InkSecondary
+import com.padros.miragelens.ui.theme.RecessedSurface
+import com.padros.miragelens.ui.theme.SignalOrange
+import com.padros.miragelens.ui.theme.TelemetryGreen
+import com.padros.miragelens.ui.theme.VoidBlack
 
 data class WatcherSettings(
     val confidenceThreshold: Float = 0.25f,
@@ -48,7 +67,7 @@ data class WatcherSettings(
     val keywords: String = "",
     val formPreset: FormPreset = FormPreset.NONE,
     val customFormJson: String = FormPreset.CUSTOM.schemaJson ?: "",
-    val watchTargets: String = "", // Comma-separated alert targets in Live Scan (e.g. "keys, cat")
+    val watchTargets: String = "",
     val lanServerEnabled: Boolean = false,
     val lanPort: Int = 8765
 ) {
@@ -59,8 +78,12 @@ data class WatcherSettings(
     }
 }
 
+/**
+ * Anti-slop Settings Control Panel built with Compose Unstyled (`com.composables:core`) ModalBottomSheet.
+ */
 @Composable
-fun SettingsDialog(
+fun SettingsSheet(
+    visible: Boolean,
     settings: WatcherSettings,
     lanIpAddress: String,
     lanRunning: Boolean,
@@ -69,147 +92,194 @@ fun SettingsDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val sheetState = rememberModalBottomSheetState(
+        initialDetent = if (visible) FullyExpanded else Hidden
+    )
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = SurfaceDark,
-        title = {
-            Text(
-                text = "Padros' Watcher Ayarları",
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                fontSize = 17.sp
-            )
-        },
-        text = {
+    LaunchedEffect(visible) {
+        sheetState.currentDetent = if (visible) FullyExpanded else Hidden
+    }
+
+    ModalBottomSheet(
+        state = sheetState,
+        onDismiss = onDismiss
+    ) {
+        Scrim(scrimColor = VoidBlack.copy(alpha = 0.78f))
+        Sheet(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(ChassisDark)
+                .border(1.dp, HairlineStrong)
+                .navigationBarsPadding()
+                .imePadding()
+        ) {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // 1. JSON Schema / Form Mode
-                Column {
-                    Text("JSON Şema / Form Profili", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(4.dp))
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        FormPreset.entries.forEach { preset ->
-                            FilterChip(
-                                selected = settings.formPreset == preset,
-                                onClick = { onUpdate(settings.copy(formPreset = preset)) },
-                                label = { Text(preset.label, fontSize = 11.sp) }
-                            )
-                        }
-                    }
-                    if (settings.formPreset == FormPreset.CUSTOM) {
-                        Spacer(Modifier.height(4.dp))
-                        OutlinedTextField(
-                            value = settings.customFormJson,
-                            onValueChange = { onUpdate(settings.copy(customFormJson = it)) },
-                            label = { Text("Özel Mirage Form JSON", fontSize = 11.sp) },
-                            minLines = 2,
-                            maxLines = 4,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                }
-
-                // 2. Confidence Threshold
-                Column {
-                    Text(
-                        text = "Güven Eşiği: %${(settings.confidenceThreshold * 100).toInt()}",
-                        color = Color.White,
-                        fontSize = 13.sp
-                    )
-                    Slider(
-                        value = settings.confidenceThreshold,
-                        onValueChange = { onUpdate(settings.copy(confidenceThreshold = it)) },
-                        valueRange = 0.10f..0.85f
-                    )
-                }
-
-                // 3. S25 Threads
-                Column {
-                    Text("S25 Thread Profili", color = Color.White, fontSize = 13.sp)
-                    Spacer(Modifier.height(4.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(4 to "4T Serin", 6 to "6T Hızlı", 8 to "8T Maks").forEach { (t, label) ->
-                            FilterChip(
-                                selected = settings.threads == t,
-                                onClick = { onUpdate(settings.copy(threads = t)) },
-                                label = { Text(label, fontSize = 11.sp) }
-                            )
-                        }
-                    }
-                }
-
-                // 4. Language
-                Column {
-                    Text("Çıktı Dili", color = Color.White, fontSize = 13.sp)
-                    Spacer(Modifier.height(4.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("" to "Oto", "en" to "EN", "tr" to "TR").forEach { (code, label) ->
-                            FilterChip(
-                                selected = settings.language == code,
-                                onClick = { onUpdate(settings.copy(language = code)) },
-                                label = { Text(label, fontSize = 11.sp) }
-                            )
-                        }
-                    }
-                }
-
-                // 5. Sections
+                // Header bar
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("OCR (Metin Okuma)", color = Color.White, fontSize = 13.sp)
-                    Switch(
+                    Column {
+                        Text(
+                            text = "OPTICAL INSTRUMENT CONFIG",
+                            color = InkPrimary,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.4.sp
+                        )
+                        Text(
+                            text = "MIRAGE 2-BIT · SNAPDRAGON 8 ELITE",
+                            color = InkMuted,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp
+                        )
+                    }
+                    InstrumentButton(label = "KAPAT", onClick = onDismiss)
+                }
+
+                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+
+                // 1. JSON Schema / Form Preset
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    InstrumentSectionHeader("JSON Şema / Form Profili", settings.formPreset.label)
+                    SegmentedRail(
+                        items = FormPreset.entries.map { it to it.label },
+                        selected = settings.formPreset,
+                        onSelect = { onUpdate(settings.copy(formPreset = it)) },
+                        scrollable = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (settings.formPreset == FormPreset.CUSTOM) {
+                        InstrumentTextField(
+                            value = settings.customFormJson,
+                            onValueChange = { onUpdate(settings.copy(customFormJson = it)) },
+                            placeholder = """{"category":{"enum":["indoor","outdoor"]}}""",
+                            singleLine = false
+                        )
+                    }
+                }
+
+                // 2. Confidence Threshold
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    InstrumentSectionHeader(
+                        "Güven Eşiği",
+                        "%${(settings.confidenceThreshold * 100).toInt()}"
+                    )
+                    Slider(
+                        value = settings.confidenceThreshold,
+                        onValueChange = { onUpdate(settings.copy(confidenceThreshold = it)) },
+                        valueRange = 0.10f..0.85f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = SignalOrange,
+                            activeTrackColor = SignalOrange,
+                            inactiveTrackColor = HairlineStrong
+                        )
+                    )
+                }
+
+                // 3. Thread Profile & Output Language side by side
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        InstrumentSectionHeader("S25 Thread")
+                        SegmentedRail(
+                            items = listOf(4 to "4T", 6 to "6T", 8 to "8T"),
+                            selected = settings.threads,
+                            onSelect = { onUpdate(settings.copy(threads = it)) }
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        InstrumentSectionHeader("Çıktı Dili")
+                        SegmentedRail(
+                            items = listOf("" to "OTO", "en" to "EN", "tr" to "TR"),
+                            selected = settings.language,
+                            onSelect = { onUpdate(settings.copy(language = it)) }
+                        )
+                    }
+                }
+
+                // 4. OCR & Relations toggles (Compose Unstyled ToggleSwitch)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(RecessedSurface, SharpCorner)
+                        .border(1.dp, Hairline, SharpCorner)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "OCR METİN OKUMA",
+                        color = InkPrimary,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        letterSpacing = 0.8.sp
+                    )
+                    InstrumentToggle(
                         checked = settings.includeText,
                         onCheckedChange = { onUpdate(settings.copy(includeText = it)) }
                     )
                 }
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(RecessedSurface, SharpCorner)
+                        .border(1.dp, Hairline, SharpCorner)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Uzamsal İlişkiler", color = Color.White, fontSize = 13.sp)
-                    Switch(
+                    Text(
+                        text = "UZAMSAL İLİŞKİLER",
+                        color = InkPrimary,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        letterSpacing = 0.8.sp
+                    )
+                    InstrumentToggle(
                         checked = settings.includeRelations,
                         onCheckedChange = { onUpdate(settings.copy(includeRelations = it)) }
                     )
                 }
 
-                // 6. Keyword hints & Watcher alert targets
-                OutlinedTextField(
-                    value = settings.keywords,
-                    onValueChange = { onUpdate(settings.copy(keywords = it)) },
-                    label = { Text("İpucu Kelimeler (opsiyonel)", fontSize = 12.sp) },
-                    placeholder = { Text("örn: coin, pottery, mug", color = TextSecondary, fontSize = 12.sp) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                // 5. Keywords & Watch Targets
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    InstrumentSectionHeader("İpucu Kelimeler (Opsiyonel)")
+                    InstrumentTextField(
+                        value = settings.keywords,
+                        onValueChange = { onUpdate(settings.copy(keywords = it)) },
+                        placeholder = "coin, pottery, laptop, keys"
+                    )
+                }
 
-                OutlinedTextField(
-                    value = settings.watchTargets,
-                    onValueChange = { onUpdate(settings.copy(watchTargets = it)) },
-                    label = { Text("Canlı Alarm Hedefleri (titreşim)", fontSize = 12.sp) },
-                    placeholder = { Text("örn: person, cat, keys", color = TextSecondary, fontSize = 12.sp) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    InstrumentSectionHeader("Canlı Watcher Alarm Hedefleri")
+                    InstrumentTextField(
+                        value = settings.watchTargets,
+                        onValueChange = { onUpdate(settings.copy(watchTargets = it)) },
+                        placeholder = "person, cat, keys"
+                    )
+                }
 
-                // 7. LAN JSON Bridge (S25 -> PC)
+                // 6. LAN JSON Bridge
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(SurfaceElevated, RoundedCornerShape(12.dp))
-                        .padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                        .background(RecessedSurface, SharpCorner)
+                        .border(1.dp, if (lanRunning) TelemetryGreen else Hairline, SharpCorner)
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -217,10 +287,21 @@ fun SettingsDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("LAN JSON Köprüsü (PC)", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            Text("Aynı Wi-Fi'dan canlı HTTP/SSE akışı", color = TextSecondary, fontSize = 11.sp)
+                            Text(
+                                text = "LAN JSON KÖPRÜSÜ (HTTP/SSE)",
+                                color = InkPrimary,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Aynı Wi-Fi'daki PC'ye canlı akış",
+                                color = InkSecondary,
+                                fontSize = 11.sp
+                            )
                         }
-                        Switch(
+                        Spacer(Modifier.width(8.dp))
+                        InstrumentToggle(
                             checked = lanRunning,
                             onCheckedChange = onToggleLan
                         )
@@ -228,28 +309,59 @@ fun SettingsDialog(
                     if (lanRunning) {
                         val baseUrl = "http://$lanIpAddress:${settings.lanPort}"
                         Text(
-                            text = "$baseUrl/latest\n$baseUrl/stream",
+                            text = "GET $baseUrl/latest\nSSE $baseUrl/stream",
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.sp,
-                            color = AccentEmerald
+                            color = TelemetryGreen
                         )
-                        TextButton(
+                        InstrumentButton(
+                            label = "STREAM URL KOPYALA",
                             onClick = {
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 cm.setPrimaryClip(ClipData.newPlainText("Padros Watcher LAN URL", "$baseUrl/stream"))
                                 Toast.makeText(context, "Stream URL kopyalandı", Toast.LENGTH_SHORT).show()
                             }
-                        ) {
-                            Text("Stream URL Kopyala", color = AccentCyan, fontSize = 12.sp)
-                        }
+                        )
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Tamam")
-            }
         }
-    )
+    }
+}
+
+@Composable
+private fun InstrumentTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    singleLine: Boolean = true
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(VoidBlack, SharpCorner)
+            .border(1.dp, HairlineStrong, SharpCorner)
+            .padding(horizontal = 10.dp, vertical = 9.dp)
+    ) {
+        if (value.isEmpty()) {
+            Text(
+                text = placeholder,
+                color = InkMuted,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 12.sp
+            )
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = singleLine,
+            textStyle = TextStyle(
+                color = InkPrimary,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 12.sp
+            ),
+            cursorBrush = SolidColor(SignalOrange),
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
 }
