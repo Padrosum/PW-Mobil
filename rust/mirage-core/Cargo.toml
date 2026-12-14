@@ -1,0 +1,25 @@
+[package]
+name = "mirage-core"
+version = "0.1.0"
+edition = "2021"
+description = "Rust core & JNI bridge for Cactus Compute Mirage on-device vision model (optimized for Galaxy S25)"
+
+[lib]
+name = "mirage_core"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+# Linked against prebuilt libcactus.a when CACTUS_LIB_DIR is provided at build time
+cactus-native = []
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+android_logger = "0.14"
+log = "0.4"

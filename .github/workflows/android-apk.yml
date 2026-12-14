@@ -1,0 +1,100 @@
+name: Build Padros' Watcher APK (Galaxy S25 arm64-v8a)
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ "v*" ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  rust-check:
+    name: Rust Tests & Clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - name: Run unit tests
+        run: cargo test --manifest-path rust/Cargo.toml
+
+      - name: Run clippy
+        run: cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
+
+  android-apk:
+    name: Build S25 arm64-v8a APK
+    runs-on: ubuntu-latest
+    needs: rust-check
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android SDK & NDK r27
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK 27.2
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+          echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/27.2.12479018" >> $GITHUB_ENV
+
+      - name: Setup Rust (aarch64-linux-android)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Install cargo-ndk
+        uses: taiki-e/install-action@cargo-ndk
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          key: android-arm64
+
+      - name: Fetch Cactus 4.2.2 (android-arm64) & Mirage weights
+        run: |
+          chmod +x scripts/fetch-cactus.sh
+          ./scripts/fetch-cactus.sh android-arm64
+          mkdir -p android/app/src/main/assets
+          cp vendor/cactus/models/mirage.cact android/app/src/main/assets/mirage.cact
+
+      - name: Build libmirage_core.so for Galaxy S25 (arm64-v8a, 16KB page-aligned, NEON+dotprod+i8mm)
+        working-directory: rust
+        env:
+          CACTUS_LIB_DIR: ${{ github.workspace }}/vendor/cactus/android-arm64
+          RUSTFLAGS: "-C link-arg=-Wl,-z,max-page-size=16384 -C target-feature=+neon,+dotprod,+i8mm"
+        run: |
+          cargo ndk -t arm64-v8a -p 29 -o ../android/app/src/main/jniLibs build --release -p mirage-core
+          ls -lh ../android/app/src/main/jniLibs/arm64-v8a/
+
+      - name: Setup Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.11.1
+
+      - name: Assemble Release APK
+        working-directory: android
+        run: gradle :app:assembleRelease --no-daemon
+
+      - name: Rename APK for S25
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk padros-watcher-s25-arm64.apk
+          ls -lh padros-watcher-s25-arm64.apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: padros-watcher-s25-arm64
+          path: padros-watcher-s25-arm64.apk
+          if-no-files-found: error

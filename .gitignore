@@ -1,0 +1,17 @@
+# Mirage Lens (S25 / Android + Rust + Cactus Mirage)
+
+.gradle/
+.idea/
+*.iml
+android/local.properties
+android/build/
+android/app/build/
+android/app/src/main/jniLibs/
+android/app/src/main/assets/mirage.cact
+
+rust/target/
+vendor/cactus/
+*.apk
+*.aab
+*.cact
+.DS_Store
