@@ -5,9 +5,11 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.Uri
 import android.util.Size
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
@@ -36,9 +38,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.FlashOff
+import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Sensors
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -50,7 +55,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -70,9 +74,12 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.padros.miragelens.camera.ImageHelpers
 import com.padros.miragelens.data.ModelRepository
+import com.padros.miragelens.data.ScanHistoryEntry
+import com.padros.miragelens.data.ScanHistoryStore
 import com.padros.miragelens.model.MirageJsonParser
 import com.padros.miragelens.model.MirageScanResult
 import com.padros.miragelens.nativebridge.MirageBridge
+import com.padros.miragelens.ui.theme.AccentAmber
 import com.padros.miragelens.ui.theme.AccentCyan
 import com.padros.miragelens.ui.theme.AccentEmerald
 import com.padros.miragelens.ui.theme.AmoledBlack
@@ -80,6 +87,9 @@ import com.padros.miragelens.ui.theme.SurfaceElevated
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -92,16 +102,23 @@ fun MirageLensApp(
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val repo = remember { ModelRepository(context) }
+    val historyStore = remember { ScanHistoryStore(context) }
 
     var modelReady by remember { mutableStateOf(false) }
     var modelError by remember { mutableStateOf<String?>(null) }
     var isProcessing by remember { mutableStateOf(false) }
     var isLiveMode by remember { mutableStateOf(false) }
-    var threadCount by remember { mutableIntStateOf(ModelRepository.S25_FAST_THREADS) }
-    var confThreshold by remember { mutableFloatStateOf(0.25f) }
+    var showSettings by remember { mutableStateOf(false) }
+    var settings by remember { mutableStateOf(WatcherSettings()) }
+
+    var torchEnabled by remember { mutableStateOf(false) }
+    var zoomRatio by remember { mutableFloatStateOf(1f) }
+    var boundCamera by remember { mutableStateOf<Camera?>(null) }
 
     var staticBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var scanResult by remember { mutableStateOf<MirageScanResult?>(null) }
+    var history by remember { mutableStateOf<List<ScanHistoryEntry>>(emptyList()) }
+    var pendingExportJson by remember { mutableStateOf<String?>(null) }
 
     val imageCapture = remember {
         ImageCapture.Builder()
@@ -115,9 +132,9 @@ fun MirageLensApp(
         onDispose { analysisExecutor.shutdown() }
     }
 
-    // Load bundled mirage.cact on startup
     LaunchedEffect(Unit) {
-        val init = repo.ensureInitialized(threadCount)
+        history = historyStore.loadAll()
+        val init = repo.ensureInitialized(settings.threads)
         init.onSuccess {
             modelReady = true
             modelError = null
@@ -126,11 +143,43 @@ fun MirageLensApp(
         }
     }
 
-    // Adjust threads automatically when toggling Live Mode vs Single Shot on S25
-    LaunchedEffect(isLiveMode, threadCount, modelReady) {
+    LaunchedEffect(isLiveMode, settings.threads, modelReady) {
         if (modelReady) {
-            val targetThreads = if (isLiveMode) ModelRepository.S25_LIVE_THREADS else threadCount
+            val targetThreads = if (isLiveMode) ModelRepository.S25_LIVE_THREADS else settings.threads
             withContext(Dispatchers.IO) { MirageBridge.nativeSetThreads(targetThreads) }
+        }
+    }
+
+    LaunchedEffect(boundCamera, torchEnabled) {
+        boundCamera?.cameraControl?.enableTorch(torchEnabled)
+    }
+
+    LaunchedEffect(boundCamera, zoomRatio) {
+        boundCamera?.cameraControl?.setZoomRatio(zoomRatio)
+    }
+
+    // Export JSON file via Android Storage Access Framework
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        val content = pendingExportJson
+        pendingExportJson = null
+        if (uri != null && content != null) {
+            scope.launch(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(content.toByteArray(Charsets.UTF_8))
+                    }
+                }.onSuccess {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(context, "JSON dosyası kaydedildi", Toast.LENGTH_SHORT).show()
+                    }
+                }.onFailure { err ->
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(context, "Kayıt hatası: ${err.message}", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
         }
     }
 
@@ -144,16 +193,25 @@ fun MirageLensApp(
             }
             staticBitmap = bitmap
 
-            val configJson = repo.buildConfigJson(confidenceThreshold = confThreshold)
+            val configJson = repo.buildConfigJson(
+                confidenceThreshold = settings.confidenceThreshold,
+                includeText = settings.includeText,
+                includeRelations = settings.includeRelations,
+                language = settings.language.ifBlank { null },
+                keywords = settings.keywords.ifBlank { null }
+            )
             val rawJson = withContext(Dispatchers.IO) {
                 MirageBridge.nativeDescribeImage(bytes, rotationDegrees, configJson)
             }
-            scanResult = MirageJsonParser.parse(rawJson)
+            val parsed = MirageJsonParser.parse(rawJson)
+            scanResult = parsed
+            if (parsed.error == null) {
+                history = historyStore.append(parsed)
+            }
             isProcessing = false
         }
     }
 
-    // Android Photo Picker (no extra storage permissions required)
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
@@ -180,6 +238,14 @@ fun MirageLensApp(
         }
     }
 
+    if (showSettings) {
+        SettingsDialog(
+            settings = settings,
+            onUpdate = { settings = it },
+            onDismiss = { showSettings = false }
+        )
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -204,7 +270,7 @@ fun MirageLensApp(
                 Text(
                     text = when {
                         modelError != null -> "Model hatası: $modelError"
-                        modelReady -> "S25 · Mirage 2-bit hazır"
+                        modelReady -> "S25 · Mirage 2-bit · ${if (isLiveMode) 4 else settings.threads}T"
                         else -> "Mirage yükleniyor..."
                     },
                     color = if (modelError != null) Color(0xFFFB7185) else AccentEmerald,
@@ -212,7 +278,10 @@ fun MirageLensApp(
                 )
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 FilterChip(
                     selected = isLiveMode,
                     onClick = {
@@ -228,24 +297,26 @@ fun MirageLensApp(
                             modifier = Modifier.size(16.dp)
                         )
                     },
-                    label = { Text(if (isLiveMode) "Canlı" else "Canlı") }
+                    label = { Text("Canlı", fontSize = 12.sp) }
                 )
 
-                FilterChip(
-                    selected = threadCount == ModelRepository.S25_FAST_THREADS,
-                    onClick = {
-                        threadCount = if (threadCount == ModelRepository.S25_FAST_THREADS) {
-                            ModelRepository.S25_LIVE_THREADS
-                        } else {
-                            ModelRepository.S25_FAST_THREADS
-                        }
-                    },
-                    label = { Text("${threadCount}T") }
-                )
+                IconButton(
+                    onClick = { showSettings = true },
+                    modifier = Modifier
+                        .size(36.dp)
+                        .background(SurfaceElevated, CircleShape)
+                ) {
+                    Icon(
+                        Icons.Default.Tune,
+                        contentDescription = "Ayarlar",
+                        tint = AccentCyan,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
 
-        // Camera preview OR selected/captured photo + Bounding Box Overlay
+        // Camera preview OR selected/captured photo + Bounding Box Overlay + S25 Zoom/Torch HUD
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -269,6 +340,7 @@ fun MirageLensApp(
                     imageCapture = imageCapture,
                     liveEnabled = isLiveMode && modelReady,
                     analysisExecutor = analysisExecutor,
+                    onCameraBound = { boundCamera = it },
                     onLiveFrame = { imageProxy ->
                         if (!liveBusy.compareAndSet(false, true)) {
                             imageProxy.close()
@@ -278,9 +350,11 @@ fun MirageLensApp(
                             val yuv = ImageHelpers.extractYuvFrame(imageProxy)
                             imageProxy.close()
                             val cfg = repo.buildConfigJson(
-                                confidenceThreshold = confThreshold,
+                                confidenceThreshold = settings.confidenceThreshold,
                                 includeText = false,
-                                includeRelations = false
+                                includeRelations = false,
+                                language = settings.language.ifBlank { null },
+                                keywords = settings.keywords.ifBlank { null }
                             )
                             val rawJson = MirageBridge.nativeDescribeYuv(
                                 yuv.y,
@@ -322,6 +396,43 @@ fun MirageLensApp(
                 }
             }
 
+            // Camera HUD overlays: S25 1x/2x/3x optical zoom + Torch button
+            if (shownBitmap == null && hasCameraPermission) {
+                IconButton(
+                    onClick = { torchEnabled = !torchEnabled },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp)
+                        .size(38.dp)
+                        .background(Color.Black.copy(alpha = 0.55f), CircleShape)
+                ) {
+                    Icon(
+                        imageVector = if (torchEnabled) Icons.Default.FlashOn else Icons.Default.FlashOff,
+                        contentDescription = "Fener",
+                        tint = if (torchEnabled) AccentAmber else Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 10.dp)
+                        .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(20.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf(1f to "1x", 2f to "2x", 3f to "3x").forEach { (z, label) ->
+                        val active = zoomRatio == z
+                        FilterChip(
+                            selected = active,
+                            onClick = { zoomRatio = z },
+                            label = { Text(label, fontSize = 11.sp) }
+                        )
+                    }
+                }
+            }
+
             if (isProcessing) {
                 Box(
                     modifier = Modifier
@@ -338,7 +449,7 @@ fun MirageLensApp(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 10.dp, horizontal = 24.dp),
+                .padding(vertical = 8.dp, horizontal = 24.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
@@ -387,7 +498,7 @@ fun MirageLensApp(
                     )
                 },
                 modifier = Modifier
-                    .size(66.dp)
+                    .size(64.dp)
                     .border(3.dp, AccentEmerald, CircleShape)
                     .padding(5.dp)
                     .background(Color.White, CircleShape)
@@ -412,11 +523,28 @@ fun MirageLensApp(
             }
         }
 
-        // Bottom results & JSON inspector sheet
+        // Bottom results, JSON inspector & scan history sheet
         ResultPanel(
             result = scanResult,
+            history = history,
             isProcessing = isProcessing,
-            modifier = Modifier.weight(0.85f)
+            onExportJson = { json ->
+                pendingExportJson = json
+                val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+                exportLauncher.launch("padros-watcher-$stamp.json")
+            },
+            onSelectHistory = { entry ->
+                staticBitmap = null
+                isLiveMode = false
+                scanResult = MirageJsonParser.parse(entry.rawJson)
+            },
+            onDeleteHistory = { id ->
+                scope.launch { history = historyStore.delete(id) }
+            },
+            onClearHistory = {
+                scope.launch { history = historyStore.clear() }
+            },
+            modifier = Modifier.weight(0.90f)
         )
     }
 }
@@ -427,6 +555,7 @@ private fun CameraPreviewSurface(
     imageCapture: ImageCapture,
     liveEnabled: Boolean,
     analysisExecutor: java.util.concurrent.Executor,
+    onCameraBound: (Camera) -> Unit,
     onLiveFrame: (ImageProxy) -> Unit
 ) {
     val context = LocalContext.current
@@ -464,11 +593,12 @@ private fun CameraPreviewSurface(
             }
 
             cameraProvider.unbindAll()
-            cameraProvider.bindToLifecycle(
+            val camera = cameraProvider.bindToLifecycle(
                 lifecycleOwner,
                 CameraSelector.DEFAULT_BACK_CAMERA,
                 *useCases.toTypedArray()
             )
+            onCameraBound(camera)
         }, ContextCompat.getMainExecutor(context))
     }
 

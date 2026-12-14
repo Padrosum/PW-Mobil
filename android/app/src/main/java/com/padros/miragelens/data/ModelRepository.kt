@@ -55,7 +55,8 @@ class ModelRepository(private val context: Context) {
         confidenceThreshold: Float,
         includeText: Boolean = true,
         includeRelations: Boolean = true,
-        language: String? = null
+        language: String? = null,
+        keywords: String? = null
     ): String {
         val sections = JSONArray().apply {
             put("scene")
@@ -68,7 +69,10 @@ class ModelRepository(private val context: Context) {
             put("sections", sections)
             put("max_side", 512)
             if (!language.isNullOrBlank()) {
-                put("language", language)
+                put("language", language.trim())
+            }
+            if (!keywords.isNullOrBlank()) {
+                put("keywords", keywords.trim())
             }
         }.toString()
     }

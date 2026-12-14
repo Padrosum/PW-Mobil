@@ -258,8 +258,26 @@ mod tests {
         assert_eq!(result.object_count, 2);
         assert_eq!(result.objects[0].name, "laptop");
         assert_eq!(result.objects[1].name, "coffee mug");
+        assert_eq!(result.summary.top_object.as_deref(), Some("laptop"));
+        assert_eq!(result.summary.label_counts.get("laptop"), Some(&1));
+        assert!(result.summary.has_text);
         assert_eq!(result.text.len(), 1);
         assert_eq!(result.relations.len(), 1);
         assert!(result.raw_mirage.is_none());
+    }
+
+    #[test]
+    fn test_describe_config_with_form_options() {
+        let cfg = DescribeConfig {
+            conf: 0.35,
+            form: Some(serde_json::json!({
+                "category": {"enum": ["electronics", "furniture", "other"]}
+            })),
+            ..DescribeConfig::default()
+        };
+        let encoded = cfg.to_cactus_options_json();
+        let parsed: serde_json::Value = serde_json::from_str(&encoded).unwrap();
+        assert!(parsed.get("form").is_some());
+        assert!(parsed.get("sections").is_some());
     }
 }

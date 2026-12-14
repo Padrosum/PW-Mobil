@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -16,6 +18,9 @@ pub struct DescribeConfig {
     /// Optional comma-separated hint keywords (useful for domain-specific items).
     #[serde(default)]
     pub keywords: Option<String>,
+    /// Optional Mirage constrained form schema (enum/int/text/box fields).
+    #[serde(default)]
+    pub form: Option<Value>,
     /// Max side length for Mirage encoder (512 is native canvas).
     #[serde(default = "default_max_side")]
     pub max_side: u32,
@@ -48,6 +53,7 @@ impl Default for DescribeConfig {
             sections: default_sections(),
             language: None,
             keywords: None,
+            form: None,
             max_side: default_max_side(),
             include_raw: false,
         }
@@ -61,6 +67,11 @@ impl DescribeConfig {
         map.insert("conf".to_string(), json!(self.conf.clamp(0.05, 0.99)));
         if !self.sections.is_empty() {
             map.insert("sections".to_string(), json!(self.sections));
+        }
+        if let Some(form) = &self.form {
+            if form.is_object() {
+                map.insert("form".to_string(), form.clone());
+            }
         }
         Value::Object(map).to_string()
     }
@@ -92,6 +103,15 @@ pub struct SpatialRelation {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DetectionSummary {
+    pub unique_labels: Vec<String>,
+    pub label_counts: BTreeMap<String, usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub top_object: Option<String>,
+    pub has_text: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InferenceMeta {
     pub model: String,
     pub engine: String,
@@ -109,9 +129,12 @@ pub struct InferenceMeta {
 pub struct MirageResult {
     pub scene: String,
     pub object_count: usize,
+    pub summary: DetectionSummary,
     pub objects: Vec<DetectedObject>,
     pub text: Vec<DetectedText>,
     pub relations: Vec<SpatialRelation>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub form: Option<Value>,
     pub meta: InferenceMeta,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raw_mirage: Option<Value>,
@@ -170,6 +193,16 @@ pub fn normalize_mirage_json(
             .partial_cmp(&a.score)
             .unwrap_or(std::cmp::Ordering::Equal)
     });
+
+    let mut label_counts: BTreeMap<String, usize> = BTreeMap::new();
+    let mut unique_labels: Vec<String> = Vec::new();
+    for obj in &objects {
+        let entry = label_counts.entry(obj.name.clone()).or_insert(0);
+        if *entry == 0 {
+            unique_labels.push(obj.name.clone());
+        }
+        *entry += 1;
+    }
 
     let mut text = Vec::new();
     if let Some(arr) = raw
@@ -243,13 +276,23 @@ pub fn normalize_mirage_json(
         }
     }
 
+    let form = raw.get("form").filter(|v| !v.is_null()).cloned();
+    let summary = DetectionSummary {
+        top_object: objects.first().map(|o| o.name.clone()),
+        unique_labels,
+        label_counts,
+        has_text: !text.is_empty(),
+    };
+
     let object_count = objects.len();
     Ok(MirageResult {
         scene,
         object_count,
+        summary,
         objects,
         text,
         relations,
+        form,
         meta,
         raw_mirage: if include_raw { Some(raw) } else { None },
     })

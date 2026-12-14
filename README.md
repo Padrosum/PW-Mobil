@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/icon.png" width="128" height="128" alt="Padros' Watcher Icon" />
+</p>
+
 # Padros' Watcher (PW-Mobil · Galaxy S25 · Rust + Cactus Mirage)
 
 Tamamen çevrimdışı (on-device) çalışan, kamera ve galeriden seçilen fotoğraflardaki eşyaları tanıyıp yapılandırılmış **JSON** çıktısı üreten Android uygulaması.

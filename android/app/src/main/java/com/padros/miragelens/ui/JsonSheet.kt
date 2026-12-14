@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,6 +23,8 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
@@ -29,6 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -40,9 +45,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.padros.miragelens.data.ScanHistoryEntry
 import com.padros.miragelens.model.MirageScanResult
+import com.padros.miragelens.ui.theme.AccentAmber
 import com.padros.miragelens.ui.theme.AccentCyan
 import com.padros.miragelens.ui.theme.AccentEmerald
 import com.padros.miragelens.ui.theme.SurfaceDark
@@ -52,11 +60,16 @@ import com.padros.miragelens.ui.theme.TextSecondary
 @Composable
 fun ResultPanel(
     result: MirageScanResult?,
+    history: List<ScanHistoryEntry>,
     isProcessing: Boolean,
+    onExportJson: (String) -> Unit,
+    onSelectHistory: (ScanHistoryEntry) -> Unit,
+    onDeleteHistory: (Long) -> Unit,
+    onClearHistory: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Eşyalar & Sahne, 1 = JSON
+    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Eşyalar, 1 = JSON, 2 = Geçmiş
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -66,65 +79,163 @@ fun ResultPanel(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
-            // Header row: tabs + latency badge + copy/share JSON actions
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
                         label = {
                             val count = result?.objects?.size ?: 0
-                            Text("Eşyalar ($count)")
+                            Text("Eşyalar ($count)", fontSize = 12.sp)
                         }
                     )
                     FilterChip(
                         selected = selectedTab == 1,
                         onClick = { selectedTab = 1 },
-                        label = { Text("JSON") }
+                        label = { Text("JSON", fontSize = 12.sp) }
+                    )
+                    FilterChip(
+                        selected = selectedTab == 2,
+                        onClick = { selectedTab = 2 },
+                        label = { Text("Geçmiş (${history.size})", fontSize = 12.sp) }
                     )
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     result?.meta?.let { meta ->
                         Text(
-                            text = "${meta.inferenceMs}ms · ${meta.threads}T",
+                            text = "${meta.inferenceMs}ms",
                             color = AccentEmerald,
-                            fontSize = 12.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier
-                                .background(SurfaceElevated, RoundedCornerShape(8.dp))
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .background(SurfaceElevated, RoundedCornerShape(6.dp))
+                                .padding(horizontal = 6.dp, vertical = 3.dp)
                         )
                     }
-                    if (result != null) {
-                        Spacer(Modifier.width(4.dp))
-                        IconButton(onClick = { copyJson(context, result.rawJson) }) {
+                    if (result != null && selectedTab != 2) {
+                        Spacer(Modifier.width(2.dp))
+                        IconButton(
+                            onClick = { copyJson(context, result.rawJson) },
+                            modifier = Modifier.size(34.dp)
+                        ) {
                             Icon(
                                 Icons.Default.ContentCopy,
                                 contentDescription = "JSON Kopyala",
-                                tint = AccentCyan
+                                tint = AccentCyan,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
-                        IconButton(onClick = { shareJson(context, result.rawJson) }) {
+                        IconButton(
+                            onClick = { onExportJson(result.rawJson) },
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.SaveAlt,
+                                contentDescription = ".json Kaydet",
+                                tint = AccentAmber,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = { shareJson(context, result.rawJson) },
+                            modifier = Modifier.size(34.dp)
+                        ) {
                             Icon(
                                 Icons.Default.Share,
                                 contentDescription = "JSON Paylaş",
-                                tint = AccentCyan
+                                tint = AccentCyan,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
 
             when {
+                selectedTab == 2 -> {
+                    if (history.isEmpty()) {
+                        Text(
+                            text = "Henüz kayıtlı tarama yok. Fotoğraf çektiğinde veya galeriden analiz ettiğinde buraya eklenir.",
+                            color = TextSecondary,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(vertical = 12.dp)
+                        )
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                TextButton(onClick = onClearHistory) {
+                                    Text("Tümünü Temizle", fontSize = 12.sp, color = Color(0xFFFB7185))
+                                }
+                            }
+                            history.forEach { entry ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(SurfaceElevated, RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            onSelectHistory(entry)
+                                            selectedTab = 1
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(
+                                                text = entry.timestampLabel,
+                                                color = AccentCyan,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            Text(
+                                                text = "${entry.objectCount} eşya · ${entry.inferenceMs}ms",
+                                                color = AccentEmerald,
+                                                fontSize = 11.sp
+                                            )
+                                        }
+                                        Text(
+                                            text = entry.scene,
+                                            color = Color.White,
+                                            fontSize = 12.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { onDeleteHistory(entry.id) },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Delete,
+                                            contentDescription = "Sil",
+                                            tint = TextSecondary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 result == null -> {
                     Text(
                         text = if (isProcessing) {
@@ -152,7 +263,7 @@ fun ResultPanel(
                         modifier = Modifier
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         if (result.scene.isNotBlank()) {
                             Text(
@@ -163,20 +274,21 @@ fun ResultPanel(
                         }
 
                         if (result.objects.isNotEmpty()) {
+                            // Grouped summary counts + highest score per label
+                            val grouped = result.objects.groupBy { it.name }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                result.objects.forEach { obj ->
+                                grouped.forEach { (name, items) ->
+                                    val best = ((items.maxOfOrNull { it.score } ?: 0f) * 100).toInt()
+                                    val suffix = if (items.size > 1) " ×${items.size}" else ""
                                     AssistChip(
                                         onClick = { selectedTab = 1 },
                                         label = {
-                                            Text(
-                                                "${obj.name} · ${(obj.score * 100).toInt()}%",
-                                                fontSize = 12.sp
-                                            )
+                                            Text("$name$suffix · $best%", fontSize = 12.sp)
                                         }
                                     )
                                 }
@@ -228,7 +340,7 @@ fun ResultPanel(
 
 private fun copyJson(context: Context, json: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    cm.setPrimaryClip(ClipData.newPlainText("Mirage JSON", json))
+    cm.setPrimaryClip(ClipData.newPlainText("Padros' Watcher JSON", json))
     Toast.makeText(context, "JSON panoya kopyalandı", Toast.LENGTH_SHORT).show()
 }
 
