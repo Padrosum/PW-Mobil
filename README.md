@@ -46,6 +46,7 @@ Switch models anytime under **Settings → Vision Modeli**:
 | Engine / Model | Delivery | Size | Typical Speed (S25) | Best For |
 | :--- | :--- | :--- | :--- | :--- |
 | **[Cactus Mirage](https://cactuscompute.com/blog/mirage)** | Bundled in APK | 22 MB | ~90 ms | Instant shots, real-time **Live Scan**, bounding boxes, 2×2 SAHI Deep Scan, Auto-Refine, constrained `form` schemas |
+| **[LiquidAI/LFM2.5-VL-450M](https://huggingface.co/LiquidAI/LFM2.5-VL-450M-GGUF)** | In-app download (`Q4_K_M` + `mmproj`) | ~317 MB | ~1–2 s | Ultra-fast hybrid conv+attention VLM ideal for block-by-block captioning & OCR |
 | **[qvac/VisionPsy2-490M](https://huggingface.co/qvac/VisionPsy2-490M-GGUF)** | In-app download (`Q4_K_M` + `mmproj`) | ~341 MB | ~2–3 s | Fast sub-1 GB RAM VLM reasoning via native `llama.cpp` (`libmtmd`) |
 | **[qvac/VisionPsy2-850M](https://huggingface.co/qvac/VisionPsy2-850M-GGUF)** | In-app download (`Q4_K_M` + `mmproj`) | ~550 MB | ~3–4 s | Richer scene & object understanding via native `llama.cpp` (`libmtmd`) |
 

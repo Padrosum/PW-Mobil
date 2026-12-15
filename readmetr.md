@@ -46,6 +46,7 @@ Modeller arasında **Ayarlar → Vision Modeli** bölümünden tek tıkla geçi�
 | Motor / Model | Dağıtım | Boyut | Ortalama Hız (S25) | En İyi Kullanım Alanı |
 | :--- | :--- | :--- | :--- | :--- |
 | **[Cactus Mirage](https://cactuscompute.com/blog/mirage)** | APK'ya gömülü | 22 MB | ~90 ms | Anlık çekim, gerçek zamanlı **Canlı Tarama**, nesne kutuları (`bbox`), 2×2 SAHI Derin Tarama, Auto-Refine, özel `form` şemaları |
+| **[LiquidAI/LFM2.5-VL-450M](https://huggingface.co/LiquidAI/LFM2.5-VL-450M-GGUF)** | Uygulama içi indirme (`Q4_K_M` + `mmproj`) | ~317 MB | ~1–2 sn | Çok hızlı hibrit VLM; blok bazlı açıklama ve OCR için ideal (`llama.cpp` / `libmtmd`) |
 | **[qvac/VisionPsy2-490M](https://huggingface.co/qvac/VisionPsy2-490M-GGUF)** | Uygulama içi indirme (`Q4_K_M` + `mmproj`) | ~341 MB | ~2–3 sn | 1 GB altı RAM ile hızlı VLM sahne ve eşya analizi (`llama.cpp` / `libmtmd`) |
 | **[qvac/VisionPsy2-850M](https://huggingface.co/qvac/VisionPsy2-850M-GGUF)** | Uygulama içi indirme (`Q4_K_M` + `mmproj`) | ~550 MB | ~3–4 sn | Daha yüksek kaliteli sahne ve eşya tanımlama (`llama.cpp` / `libmtmd`) |
 

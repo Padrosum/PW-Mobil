@@ -28,6 +28,16 @@ enum class VisionBackend(
         mmprojUrl = null,
         mmprojFileName = null
     ),
+    LFM25_VL_450M(
+        id = "lfm25_vl_450m",
+        displayName = "LFM2.5-VL-450M",
+        subtitle = "LiquidAI GGUF Q4_K_M · ~317 MB · Çok Hızlı Hibrit VLM",
+        approxSizeMb = 317,
+        ggufUrl = "https://huggingface.co/LiquidAI/LFM2.5-VL-450M-GGUF/resolve/main/LFM2.5-VL-450M-Q4_K_M.gguf",
+        ggufFileName = "LFM2.5-VL-450M-Q4_K_M.gguf",
+        mmprojUrl = "https://huggingface.co/LiquidAI/LFM2.5-VL-450M-GGUF/resolve/main/mmproj-LFM2.5-VL-450m-Q8_0.gguf",
+        mmprojFileName = "mmproj-LFM2.5-VL-450m-Q8_0.gguf"
+    ),
     VISIONPSY2_490M(
         id = "visionpsy2_490m",
         displayName = "VisionPsy2-490M",
@@ -134,7 +144,7 @@ class GgufModelManager(private val context: Context) {
                 connectTimeout = 20_000
                 readTimeout = 30_000
                 instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "PadrosWatcher/1.0.0")
+                setRequestProperty("User-Agent", "PadrosWatcher/1.1.0")
             }
             val code = conn.responseCode
             if (code in 300..399) {
