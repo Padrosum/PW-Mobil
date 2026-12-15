@@ -310,7 +310,8 @@ fun MirageLensApp(
                                 append(" Write the scene description in Turkish.")
                             }
                         }
-                        val vlmJson = VisionPsyBridge.nativeDescribeImage(bytes, extraPrompt, 320)
+                        val vlmBytes = bitmap?.let { encodeScaledJpeg(it, maxEdge = 768, quality = 88) } ?: bytes
+                        val vlmJson = VisionPsyBridge.nativeDescribeImage(vlmBytes, extraPrompt, 320)
                         if (settings.hybridBbox && !vlmJson.contains("\"error\"")) {
                             val mirageJson = MirageBridge.nativeDescribeImage(bytes, rotationDegrees, configJson)
                             com.padros.miragelens.data.HybridJsonMerger.merge(
@@ -1055,6 +1056,26 @@ private fun CameraPreviewSurface(
         factory = { previewView },
         modifier = Modifier.fillMaxSize()
     )
+}
+
+private fun encodeScaledJpeg(bitmap: Bitmap, maxEdge: Int = 768, quality: Int = 88): ByteArray {
+    val w = bitmap.width
+    val h = bitmap.height
+    val longest = maxOf(w, h)
+    val scaled = if (longest > maxEdge) {
+        val ratio = maxEdge.toFloat() / longest.toFloat()
+        val nw = (w * ratio).toInt().coerceAtLeast(32)
+        val nh = (h * ratio).toInt().coerceAtLeast(32)
+        Bitmap.createScaledBitmap(bitmap, nw, nh, true)
+    } else {
+        bitmap
+    }
+    val baos = java.io.ByteArrayOutputStream()
+    scaled.compress(Bitmap.CompressFormat.JPEG, quality, baos)
+    if (scaled !== bitmap) {
+        scaled.recycle()
+    }
+    return baos.toByteArray()
 }
 
 private fun decodeRotatedBitmap(bytes: ByteArray, rotationDegrees: Int): Bitmap? {

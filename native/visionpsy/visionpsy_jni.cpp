@@ -24,7 +24,10 @@ struct VisionPsyState {
     llama_context * ctx = nullptr;
     mtmd_context * mctx = nullptr;
     std::string model_name;
+    std::string model_path;
+    std::string mmproj_path;
     int threads = 6;
+    bool using_gpu = false;
     bool backend_inited = false;
 
     void unload_locked() {
@@ -156,8 +159,8 @@ Java_com_padros_miragelens_nativebridge_VisionPsyBridge_nativeInit(
         }
 
         llama_context_params cparams = llama_context_default_params();
-        cparams.n_ctx = 3072;
-        cparams.n_batch = 512;
+        cparams.n_ctx = 4096;
+        cparams.n_batch = 1024;
         cparams.n_ubatch = 512;
         cparams.n_threads = n_threads;
         cparams.n_threads_batch = n_threads;
@@ -195,6 +198,9 @@ Java_com_padros_miragelens_nativebridge_VisionPsyBridge_nativeInit(
 
     g_state.threads = n_threads;
     g_state.model_name = model_name.empty() ? "VisionPsy2" : model_name;
+    g_state.model_path = model_path;
+    g_state.mmproj_path = mmproj_path;
+    g_state.using_gpu = active_gpu;
     LOGI("Loaded %s successfully (%d threads, gpu=%d)", g_state.model_name.c_str(), n_threads, active_gpu ? 1 : 0);
 
     std::string ok = "{\"ok\":true,\"model\":\"" + json_escape(g_state.model_name) +
@@ -244,18 +250,6 @@ Java_com_padros_miragelens_nativebridge_VisionPsyBridge_nativeDescribeImage(
     std::vector<unsigned char> img_buf(static_cast<size_t>(len));
     env->GetByteArrayRegion(jImageBytes, 0, len, reinterpret_cast<jbyte *>(img_buf.data()));
 
-    mtmd_helper_init_opt opt = mtmd_helper_init_opt_default();
-    mtmd_helper_bitmap_wrapper bmp_wrap = mtmd_helper_bitmap_init_from_buf(
-        g_state.mctx,
-        img_buf.data(),
-        img_buf.size(),
-        false,
-        opt
-    );
-    if (!bmp_wrap.bitmap) {
-        return env->NewStringUTF(make_error_json("Görüntü mtmd tarafından çözülemedi").c_str());
-    }
-
     const std::string extra_prompt = jstring_to_std(env, jUserPrompt);
     const char * marker = mtmd_default_marker();
     const bool is_smolvlm = (g_state.model_name.find("SmolVLM") != std::string::npos) ||
@@ -296,34 +290,90 @@ Java_com_padros_miragelens_nativebridge_VisionPsyBridge_nativeDescribeImage(
     inp_text.add_special = true;
     inp_text.parse_special = true;
 
-    const mtmd_bitmap * bitmaps[1] = { bmp_wrap.bitmap };
-    mtmd_input_chunks * chunks = mtmd_input_chunks_init();
-
-    int32_t tok_rc = mtmd_tokenize(g_state.mctx, chunks, &inp_text, bitmaps, 1);
-    mtmd_bitmap_free(bmp_wrap.bitmap);
-
-    if (tok_rc != 0) {
+    auto run_eval = [&](llama_pos & out_past, int32_t & out_tok_rc, int32_t & out_eval_rc, size_t & out_n_tokens) -> bool {
+        mtmd_helper_init_opt opt = mtmd_helper_init_opt_default();
+        mtmd_helper_bitmap_wrapper bmp_wrap = mtmd_helper_bitmap_init_from_buf(
+            g_state.mctx,
+            img_buf.data(),
+            img_buf.size(),
+            false,
+            opt
+        );
+        if (!bmp_wrap.bitmap) {
+            out_tok_rc = -99;
+            return false;
+        }
+        const mtmd_bitmap * bitmaps[1] = { bmp_wrap.bitmap };
+        mtmd_input_chunks * chunks = mtmd_input_chunks_init();
+        out_tok_rc = mtmd_tokenize(g_state.mctx, chunks, &inp_text, bitmaps, 1);
+        mtmd_bitmap_free(bmp_wrap.bitmap);
+        if (out_tok_rc != 0) {
+            mtmd_input_chunks_free(chunks);
+            return false;
+        }
+        out_n_tokens = mtmd_helper_get_n_tokens(chunks);
+        llama_memory_clear(llama_get_memory(g_state.ctx), true);
+        out_past = 0;
+        out_eval_rc = mtmd_helper_eval_chunks(
+            g_state.mctx,
+            g_state.ctx,
+            chunks,
+            0,
+            0,
+            512,
+            true,
+            &out_past
+        );
         mtmd_input_chunks_free(chunks);
-        return env->NewStringUTF(make_error_json("mtmd_tokenize başarısız oldu").c_str());
-    }
-
-    llama_memory_clear(llama_get_memory(g_state.ctx), true);
+        return out_eval_rc == 0;
+    };
 
     llama_pos n_past = 0;
-    int32_t eval_rc = mtmd_helper_eval_chunks(
-        g_state.mctx,
-        g_state.ctx,
-        chunks,
-        0,
-        0,
-        512,
-        true,
-        &n_past
-    );
-    mtmd_input_chunks_free(chunks);
+    int32_t tok_rc = 0;
+    int32_t eval_rc = 0;
+    size_t n_tokens = 0;
+    bool eval_ok = run_eval(n_past, tok_rc, eval_rc, n_tokens);
 
-    if (eval_rc != 0) {
-        return env->NewStringUTF(make_error_json("Görüntü/metin değerlendirmesi başarısız").c_str());
+    // If Vulkan GPU evaluation failed on this device/driver, transparently reload on CPU and retry once
+    if (!eval_ok && g_state.using_gpu && !g_state.model_path.empty() && !g_state.mmproj_path.empty()) {
+        LOGE("Vulkan eval failed (tok_rc=%d, eval_rc=%d, tokens=%zu); falling back to CPU", tok_rc, eval_rc, n_tokens);
+        g_state.unload_locked();
+        llama_model_params mparams = llama_model_default_params();
+        mparams.n_gpu_layers = 0;
+        g_state.model = llama_model_load_from_file(g_state.model_path.c_str(), mparams);
+        if (g_state.model) {
+            llama_context_params cparams = llama_context_default_params();
+            cparams.n_ctx = 4096;
+            cparams.n_batch = 1024;
+            cparams.n_ubatch = 512;
+            cparams.n_threads = g_state.threads;
+            cparams.n_threads_batch = g_state.threads;
+            g_state.ctx = llama_init_from_model(g_state.model, cparams);
+        }
+        if (g_state.ctx) {
+            mtmd_context_params mtmd_params = mtmd_context_params_default();
+            mtmd_params.use_gpu = false;
+            mtmd_params.n_threads = g_state.threads;
+            mtmd_params.warmup = false;
+            g_state.mctx = mtmd_init_from_file(g_state.mmproj_path.c_str(), g_state.model, mtmd_params);
+        }
+        g_state.using_gpu = false;
+        if (g_state.model && g_state.ctx && g_state.mctx) {
+            eval_ok = run_eval(n_past, tok_rc, eval_rc, n_tokens);
+        }
+    }
+
+    if (!eval_ok) {
+        if (tok_rc == -99) {
+            return env->NewStringUTF(make_error_json("Görüntü mtmd tarafından çözülemedi").c_str());
+        }
+        if (tok_rc != 0) {
+            return env->NewStringUTF(make_error_json("mtmd_tokenize başarısız oldu (kod=" + std::to_string(tok_rc) + ")").c_str());
+        }
+        return env->NewStringUTF(make_error_json(
+            "Görüntü/metin değerlendirmesi başarısız (rc=" + std::to_string(eval_rc) +
+            ", tokens=" + std::to_string(n_tokens) + ", gpu=" + std::string(g_state.using_gpu ? "1" : "0") + ")"
+        ).c_str());
     }
 
     const llama_vocab * vocab = llama_model_get_vocab(g_state.model);
