@@ -134,7 +134,7 @@ class GgufModelManager(private val context: Context) {
                 connectTimeout = 20_000
                 readTimeout = 30_000
                 instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "PadrosWatcher/0.9.0")
+                setRequestProperty("User-Agent", "PadrosWatcher/1.0.0")
             }
             val code = conn.responseCode
             if (code in 300..399) {
@@ -199,7 +199,8 @@ object HybridJsonMerger {
         mirageJson: String,
         vlmJson: String,
         vlmName: String,
-        gpuEnabled: Boolean
+        gpuEnabled: Boolean,
+        blocks: org.json.JSONArray? = null
     ): String {
         return try {
             val mirage = org.json.JSONObject(mirageJson)
@@ -235,6 +236,9 @@ object HybridJsonMerger {
                 }
             }
             out.put("objects", mergedObjects)
+            if (blocks != null && blocks.length() > 0) {
+                out.put("blocks", blocks)
+            }
 
             // Rebuild summary counts across merged objects
             val counts = LinkedHashMap<String, Int>()

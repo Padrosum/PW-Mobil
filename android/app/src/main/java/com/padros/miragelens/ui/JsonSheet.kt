@@ -317,6 +317,94 @@ fun ResultSheet(
                                 }
                             }
 
+                            if (result.blocks.isNotEmpty()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Blok Açıklamaları (${result.blocks.size})",
+                                            color = InkSecondary,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = "Metni Kopyala",
+                                            color = SignalOrange,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier
+                                                .clickable {
+                                                    val plainText = buildString {
+                                                        if (result.scene.isNotBlank()) {
+                                                            appendLine("Sahne: ${result.scene}")
+                                                            appendLine()
+                                                        }
+                                                        result.blocks.forEach { b ->
+                                                            appendLine("[Blok #${b.id} · ${b.label} (%${(b.score * 100).toInt()})]")
+                                                            if (b.description.isNotBlank()) appendLine(b.description)
+                                                            if (b.text.isNotEmpty()) appendLine("Metin: ${b.text.joinToString(" | ")}")
+                                                            appendLine()
+                                                        }
+                                                    }.trim()
+                                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                    cm.setPrimaryClip(ClipData.newPlainText("Padros Watcher Bloklar", plainText))
+                                                    Toast.makeText(context, "Blok açıklamaları kopyalandı", Toast.LENGTH_SHORT).show()
+                                                }
+                                                .padding(4.dp)
+                                        )
+                                    }
+                                    result.blocks.forEach { block ->
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .background(RecessedSurface, CardCorner)
+                                                .border(1.dp, Hairline, CardCorner)
+                                                .padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "#${block.id} · ${block.label}",
+                                                    color = SignalOrange,
+                                                    fontFamily = FontFamily.Monospace,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Text(
+                                                    text = "%${(block.score * 100).toInt()}",
+                                                    color = TelemetryGreen,
+                                                    fontFamily = FontFamily.Monospace,
+                                                    fontSize = 11.sp
+                                                )
+                                            }
+                                            if (block.description.isNotBlank()) {
+                                                Text(
+                                                    text = block.description,
+                                                    color = InkPrimary,
+                                                    fontSize = 13.sp,
+                                                    lineHeight = 19.sp
+                                                )
+                                            }
+                                            if (block.text.isNotEmpty()) {
+                                                Text(
+                                                    text = "OCR: ${block.text.joinToString(" · ")}",
+                                                    color = InkSecondary,
+                                                    fontFamily = FontFamily.Monospace,
+                                                    fontSize = 11.sp
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             if (result.objects.isNotEmpty()) {
                                 val grouped = result.objects.groupBy { it.name }
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

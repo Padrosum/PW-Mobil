@@ -37,10 +37,21 @@ data class InferenceMetaUi(
     val threads: Int
 )
 
+data class DetectedBlockUi(
+    val id: Int,
+    val label: String,
+    val score: Float,
+    /** Normalized [ymin, xmin, ymax, xmax] in 0..1000 Mirage coordinate space */
+    val bbox: FloatArray?,
+    val description: String,
+    val text: List<String> = emptyList()
+)
+
 data class MirageScanResult(
     val rawJson: String,
     val scene: String,
     val objects: List<DetectedObjectUi>,
+    val blocks: List<DetectedBlockUi> = emptyList(),
     val text: List<DetectedTextUi>,
     val relations: List<SpatialRelationUi>,
     val events: List<WatchEventUi>,
@@ -163,12 +174,50 @@ object MirageJsonParser {
                 )
             }
 
+            val blocks = buildList {
+                val arr = root.optJSONArray("blocks")
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        val item = arr.optJSONObject(i) ?: continue
+                        val bboxArr = item.optJSONArray("bbox")
+                        val bbox = if (bboxArr != null && bboxArr.length() == 4) {
+                            floatArrayOf(
+                                bboxArr.optDouble(0).toFloat(),
+                                bboxArr.optDouble(1).toFloat(),
+                                bboxArr.optDouble(2).toFloat(),
+                                bboxArr.optDouble(3).toFloat()
+                            )
+                        } else null
+                        val lines = buildList {
+                            val tArr = item.optJSONArray("text")
+                            if (tArr != null) {
+                                for (j in 0 until tArr.length()) {
+                                    val s = tArr.optString(j, "").trim()
+                                    if (s.isNotEmpty()) add(s)
+                                }
+                            }
+                        }
+                        add(
+                            DetectedBlockUi(
+                                id = item.optInt("id", i + 1),
+                                label = item.optString("label", "blok"),
+                                score = item.optDouble("score", 0.0).toFloat(),
+                                bbox = bbox,
+                                description = item.optString("description", "").trim(),
+                                text = lines
+                            )
+                        )
+                    }
+                }
+            }
+
             val pretty = root.toString(2)
 
             MirageScanResult(
                 rawJson = pretty,
                 scene = scene,
                 objects = objects,
+                blocks = blocks,
                 text = text,
                 relations = relations,
                 events = events,

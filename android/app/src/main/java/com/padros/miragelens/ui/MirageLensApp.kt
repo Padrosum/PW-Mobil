@@ -133,6 +133,7 @@ fun MirageLensApp(
     val repo = remember { ModelRepository(context) }
     val historyStore = remember { ScanHistoryStore(context) }
     val ggufManager = remember { GgufModelManager(context) }
+    val settingsStore = remember { com.padros.miragelens.data.SettingsStore(context) }
     val hazeState = remember { HazeState() }
 
     var installedBackends by remember {
@@ -150,7 +151,21 @@ fun MirageLensApp(
     var showSettings by remember { mutableStateOf(false) }
     var showResultSheet by remember { mutableStateOf(false) }
     var resultSheetTab by remember { mutableIntStateOf(0) }
-    var settings by remember { mutableStateOf(WatcherSettings()) }
+    var settings by remember {
+        mutableStateOf(
+            settingsStore.load().let { loaded ->
+                if (loaded.activeBackend.isBundled || ggufManager.isInstalled(loaded.activeBackend)) {
+                    loaded
+                } else {
+                    loaded.copy(activeBackend = VisionBackend.MIRAGE)
+                }
+            }
+        )
+    }
+
+    LaunchedEffect(settings) {
+        settingsStore.save(settings)
+    }
 
     var lanRunning by remember { mutableStateOf(false) }
     var lanIp by remember { mutableStateOf(NetworkHelpers.getLocalIpv4Address()) }
@@ -318,11 +333,20 @@ fun MirageLensApp(
                         }
                         if (settings.hybridBbox && !vlmJson.contains("\"error\"")) {
                             val mirageJson = MirageBridge.nativeDescribeImage(bytes, rotationDegrees, configJson)
+                            val blocksArr = if (settings.blockCaptionMode && bitmap != null) {
+                                buildBlockDescriptions(
+                                    bitmap = bitmap,
+                                    mirageJson = mirageJson,
+                                    language = settings.language,
+                                    maxBlocks = 4
+                                )
+                            } else null
                             com.padros.miragelens.data.HybridJsonMerger.merge(
                                 mirageJson = mirageJson,
                                 vlmJson = vlmJson,
                                 vlmName = backend.displayName,
-                                gpuEnabled = settings.useVulkanGpu
+                                gpuEnabled = settings.useVulkanGpu,
+                                blocks = blocksArr
                             )
                         } else {
                             vlmJson
@@ -1060,6 +1084,107 @@ private fun CameraPreviewSurface(
         factory = { previewView },
         modifier = Modifier.fillMaxSize()
     )
+}
+
+private fun buildBlockDescriptions(
+    bitmap: Bitmap,
+    mirageJson: String,
+    language: String,
+    maxBlocks: Int = 4
+): org.json.JSONArray? {
+    return try {
+        val mirage = org.json.JSONObject(mirageJson)
+        val objs = mirage.optJSONArray("objects") ?: return null
+        if (objs.length() == 0) return null
+
+        val candidates = mutableListOf<Triple<String, Float, FloatArray>>()
+        for (i in 0 until objs.length()) {
+            val o = objs.optJSONObject(i) ?: continue
+            val b = o.optJSONArray("bbox") ?: continue
+            if (b.length() != 4) continue
+            val bbox = floatArrayOf(
+                b.optDouble(0).toFloat(),
+                b.optDouble(1).toFloat(),
+                b.optDouble(2).toFloat(),
+                b.optDouble(3).toFloat()
+            )
+            // Skip tiny degenerate boxes
+            if ((bbox[2] - bbox[0]) < 45f || (bbox[3] - bbox[1]) < 45f) continue
+            candidates.add(Triple(o.optString("name", "blok"), o.optDouble("score", 0.0).toFloat(), bbox))
+        }
+        val selected = candidates.sortedByDescending { it.second }.take(maxBlocks)
+        if (selected.isEmpty()) return null
+
+        val out = org.json.JSONArray()
+        selected.forEachIndexed { idx, (label, score, bbox) ->
+            val cropBytes = cropBlockJpeg(bitmap, bbox, maxEdge = 384, quality = 86) ?: return@forEachIndexed
+            val prompt = buildString {
+                append("Describe only this cropped region ('$label') concisely in 1-2 sentences and read any visible text on it in JSON.")
+                if (language == "tr") {
+                    append(" Write the description in Turkish.")
+                }
+            }
+            val raw = runCatching {
+                VisionPsyBridge.nativeDescribeImage(cropBytes, prompt, 128)
+            }.getOrNull() ?: return@forEachIndexed
+
+            val parsed = runCatching { org.json.JSONObject(raw) }.getOrNull() ?: return@forEachIndexed
+            if (parsed.has("error")) return@forEachIndexed
+
+            val desc = parsed.optString("scene", "").trim()
+            val textLines = org.json.JSONArray()
+            val tArr = parsed.optJSONArray("text")
+            if (tArr != null) {
+                for (j in 0 until tArr.length()) {
+                    val line = tArr.optJSONObject(j)?.optString("line", "")?.trim().orEmpty()
+                    if (line.isNotEmpty()) textLines.put(line)
+                }
+            }
+
+            val blockObj = org.json.JSONObject().apply {
+                put("id", idx + 1)
+                put("label", label)
+                put("score", score.toDouble())
+                put("bbox", org.json.JSONArray().apply {
+                    bbox.forEach { put(it.toDouble()) }
+                })
+                put("description", desc)
+                put("text", textLines)
+            }
+            out.put(blockObj)
+        }
+        if (out.length() > 0) out else null
+    } catch (_: Exception) {
+        null
+    }
+}
+
+private fun cropBlockJpeg(
+    bitmap: Bitmap,
+    bbox: FloatArray,
+    maxEdge: Int = 384,
+    quality: Int = 86
+): ByteArray? {
+    val w = bitmap.width
+    val h = bitmap.height
+    if (w < 16 || h < 16) return null
+    val ymin = (bbox[0] / 1000f).coerceIn(0f, 1f)
+    val xmin = (bbox[1] / 1000f).coerceIn(0f, 1f)
+    val ymax = (bbox[2] / 1000f).coerceIn(0f, 1f)
+    val xmax = (bbox[3] / 1000f).coerceIn(0f, 1f)
+    val padY = (ymax - ymin) * 0.12f
+    val padX = (xmax - xmin) * 0.12f
+    val left = ((xmin - padX).coerceIn(0f, 1f) * w).toInt().coerceIn(0, w - 1)
+    val top = ((ymin - padY).coerceIn(0f, 1f) * h).toInt().coerceIn(0, h - 1)
+    val right = ((xmax + padX).coerceIn(0f, 1f) * w).toInt().coerceIn(left + 1, w)
+    val bottom = ((ymax + padY).coerceIn(0f, 1f) * h).toInt().coerceIn(top + 1, h)
+    val cw = right - left
+    val ch = bottom - top
+    if (cw < 16 || ch < 16) return null
+    val cropped = Bitmap.createBitmap(bitmap, left, top, cw, ch)
+    val bytes = encodeScaledJpeg(cropped, maxEdge = maxEdge, quality = quality)
+    cropped.recycle()
+    return bytes
 }
 
 private fun encodeScaledJpeg(bitmap: Bitmap, maxEdge: Int = 768, quality: Int = 88): ByteArray {
