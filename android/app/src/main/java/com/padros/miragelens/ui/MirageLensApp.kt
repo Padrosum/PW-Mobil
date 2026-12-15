@@ -83,14 +83,18 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.padros.miragelens.camera.ImageHelpers
+import com.padros.miragelens.data.DownloadProgress
+import com.padros.miragelens.data.GgufModelManager
 import com.padros.miragelens.data.ModelRepository
 import com.padros.miragelens.data.NetworkHelpers
 import com.padros.miragelens.data.ScanHistoryEntry
 import com.padros.miragelens.data.ScanHistoryStore
+import com.padros.miragelens.data.VisionBackend
 import com.padros.miragelens.model.DetectedObjectUi
 import com.padros.miragelens.model.MirageJsonParser
 import com.padros.miragelens.model.MirageScanResult
 import com.padros.miragelens.nativebridge.MirageBridge
+import com.padros.miragelens.nativebridge.VisionPsyBridge
 import com.padros.miragelens.ui.components.CleanActionButton
 import com.padros.miragelens.ui.components.GlassIconButton
 import com.padros.miragelens.ui.components.darkGlassStyle
@@ -128,7 +132,14 @@ fun MirageLensApp(
     val scope = rememberCoroutineScope()
     val repo = remember { ModelRepository(context) }
     val historyStore = remember { ScanHistoryStore(context) }
+    val ggufManager = remember { GgufModelManager(context) }
     val hazeState = remember { HazeState() }
+
+    var installedBackends by remember {
+        mutableStateOf(VisionBackend.entries.filter { ggufManager.isInstalled(it) }.toSet())
+    }
+    var loadedGgufBackend by remember { mutableStateOf<VisionBackend?>(null) }
+    var downloadProgress by remember { mutableStateOf<DownloadProgress?>(null) }
 
     var modelReady by remember { mutableStateOf(false) }
     var modelError by remember { mutableStateOf<String?>(null) }
@@ -172,6 +183,7 @@ fun MirageLensApp(
         onDispose {
             analysisExecutor.shutdown()
             MirageBridge.nativeStopLanServer()
+            runCatching { VisionPsyBridge.nativeUnload() }
         }
     }
 
@@ -262,7 +274,39 @@ fun MirageLensApp(
                 autoRefine = settings.autoRefine
             )
             val rawJson = withContext(Dispatchers.IO) {
-                MirageBridge.nativeDescribeImage(bytes, rotationDegrees, configJson)
+                if (settings.activeBackend == VisionBackend.MIRAGE) {
+                    MirageBridge.nativeDescribeImage(bytes, rotationDegrees, configJson)
+                } else {
+                    val backend = settings.activeBackend
+                    val mFile = ggufManager.modelFile(backend)
+                    val pFile = ggufManager.mmprojFile(backend)
+                    if (mFile == null || pFile == null || !ggufManager.isInstalled(backend)) {
+                        """{"error":"${backend.displayName} henüz indirilmedi. Ayarlar'dan indirin."}"""
+                    } else {
+                        if (loadedGgufBackend != backend || !VisionPsyBridge.nativeIsLoaded()) {
+                            val initRes = VisionPsyBridge.nativeInit(
+                                mFile.absolutePath,
+                                pFile.absolutePath,
+                                backend.displayName,
+                                settings.threads
+                            )
+                            if (initRes.contains("\"error\"")) {
+                                return@withContext initRes
+                            }
+                            loadedGgufBackend = backend
+                        }
+                        val extraPrompt = buildString {
+                            append("Identify all visible objects, read any visible text, and describe the scene in JSON.")
+                            if (settings.keywords.isNotBlank()) {
+                                append(" Pay special attention to: ${settings.keywords}.")
+                            }
+                            if (settings.language == "tr") {
+                                append(" Write the scene description in Turkish.")
+                            }
+                        }
+                        VisionPsyBridge.nativeDescribeImage(bytes, extraPrompt, 320)
+                    }
+                }
             }
             val parsed = MirageJsonParser.parse(rawJson)
             scanResult = parsed
@@ -559,6 +603,8 @@ fun MirageLensApp(
                             !modelReady -> "Yükleniyor..."
                             lanRunning -> "Watcher · LAN"
                             isLiveMode -> "Canlı · 4T"
+                            settings.activeBackend == VisionBackend.VISIONPSY2_490M -> "Psy2 490M"
+                            settings.activeBackend == VisionBackend.VISIONPSY2_850M -> "Psy2 850M"
                             else -> "Watcher · ${settings.threads}T"
                         },
                         color = InkPrimary,
@@ -861,6 +907,49 @@ fun MirageLensApp(
     if (showSettings) {
         SettingsSheet(
             settings = settings,
+            installedBackends = installedBackends,
+            downloadProgress = downloadProgress,
+            onSelectBackend = { backend ->
+                if (backend == VisionBackend.MIRAGE || ggufManager.isInstalled(backend)) {
+                    settings = settings.copy(activeBackend = backend)
+                    Toast.makeText(context, "${backend.displayName} seçildi", Toast.LENGTH_SHORT).show()
+                }
+            },
+            onDownloadBackend = { backend ->
+                if (downloadProgress == null) {
+                    scope.launch {
+                        downloadProgress = DownloadProgress(backend, 0, 0, backend.approxSizeMb)
+                        val res = ggufManager.download(backend) { prog ->
+                            scope.launch(Dispatchers.Main) { downloadProgress = prog }
+                        }
+                        downloadProgress = null
+                        res.onSuccess {
+                            installedBackends = VisionBackend.entries.filter { ggufManager.isInstalled(it) }.toSet()
+                            settings = settings.copy(activeBackend = backend)
+                            Toast.makeText(context, "${backend.displayName} indirildi ve aktif edildi", Toast.LENGTH_SHORT).show()
+                        }.onFailure { err ->
+                            Toast.makeText(context, "İndirme hatası: ${err.message}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            },
+            onDeleteBackend = { backend ->
+                scope.launch(Dispatchers.IO) {
+                    if (loadedGgufBackend == backend) {
+                        runCatching { VisionPsyBridge.nativeUnload() }
+                        loadedGgufBackend = null
+                    }
+                    ggufManager.delete(backend)
+                    val refreshed = VisionBackend.entries.filter { ggufManager.isInstalled(it) }.toSet()
+                    withContext(Dispatchers.Main) {
+                        installedBackends = refreshed
+                        if (settings.activeBackend == backend) {
+                            settings = settings.copy(activeBackend = VisionBackend.MIRAGE)
+                        }
+                        Toast.makeText(context, "${backend.displayName} silindi", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            },
             lanIpAddress = lanIp,
             lanRunning = lanRunning,
             onToggleLan = { enable ->

@@ -1,0 +1,363 @@
+#include <jni.h>
+#include <android/log.h>
+
+#include "llama.h"
+#include "mtmd.h"
+#include "mtmd-helper.h"
+
+#include <chrono>
+#include <cstring>
+#include <mutex>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#define LOG_TAG "VisionPsyJNI"
+#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
+#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
+
+namespace {
+
+struct VisionPsyState {
+    std::mutex mtx;
+    llama_model * model = nullptr;
+    llama_context * ctx = nullptr;
+    mtmd_context * mctx = nullptr;
+    std::string model_name;
+    int threads = 6;
+    bool backend_inited = false;
+
+    void unload_locked() {
+        if (mctx) {
+            mtmd_free(mctx);
+            mctx = nullptr;
+        }
+        if (ctx) {
+            llama_free(ctx);
+            ctx = nullptr;
+        }
+        if (model) {
+            llama_model_free(model);
+            model = nullptr;
+        }
+        model_name.clear();
+    }
+};
+
+VisionPsyState g_state;
+
+std::string json_escape(const std::string & s) {
+    std::ostringstream o;
+    for (unsigned char c : s) {
+        switch (c) {
+            case '"':  o << "\\\""; break;
+            case '\\': o << "\\\\"; break;
+            case '\b': o << "\\b"; break;
+            case '\f': o << "\\f"; break;
+            case '\n': o << "\\n"; break;
+            case '\r': o << "\\r"; break;
+            case '\t': o << "\\t"; break;
+            default:
+                if (c < 0x20) {
+                    o << ' ';
+                } else {
+                    o << static_cast<char>(c);
+                }
+        }
+    }
+    return o.str();
+}
+
+std::string make_error_json(const std::string & msg) {
+    return "{\"error\":\"" + json_escape(msg) + "\"}";
+}
+
+std::string jstring_to_std(JNIEnv * env, jstring js) {
+    if (!js) return "";
+    const char * chars = env->GetStringUTFChars(js, nullptr);
+    if (!chars) return "";
+    std::string out(chars);
+    env->ReleaseStringUTFChars(js, chars);
+    return out;
+}
+
+// Extracts the first balanced JSON object `{...}` if the model wraps output in markdown fences.
+std::string extract_json_object(const std::string & raw) {
+    size_t start = raw.find('{');
+    if (start == std::string::npos) return "";
+    int depth = 0;
+    bool in_str = false;
+    bool esc = false;
+    for (size_t i = start; i < raw.size(); ++i) {
+        char c = raw[i];
+        if (esc) {
+            esc = false;
+            continue;
+        }
+        if (c == '\\' && in_str) {
+            esc = true;
+            continue;
+        }
+        if (c == '"') {
+            in_str = !in_str;
+            continue;
+        }
+        if (!in_str) {
+            if (c == '{') depth++;
+            else if (c == '}') {
+                depth--;
+                if (depth == 0) {
+                    return raw.substr(start, i - start + 1);
+                }
+            }
+        }
+    }
+    return "";
+}
+
+} // namespace
+
+extern "C" {
+
+JNIEXPORT jstring JNICALL
+Java_com_padros_miragelens_nativebridge_VisionPsyBridge_nativeInit(
+    JNIEnv * env,
+    jobject /* thiz */,
+    jstring jModelPath,
+    jstring jMmprojPath,
+    jstring jModelName,
+    jint threads
+) {
+    std::lock_guard<std::mutex> lock(g_state.mtx);
+
+    const std::string model_path = jstring_to_std(env, jModelPath);
+    const std::string mmproj_path = jstring_to_std(env, jMmprojPath);
+    const std::string model_name = jstring_to_std(env, jModelName);
+    const int n_threads = (threads < 1) ? 4 : (threads > 8 ? 8 : threads);
+
+    g_state.unload_locked();
+
+    if (!g_state.backend_inited) {
+        llama_backend_init();
+        g_state.backend_inited = true;
+    }
+
+    llama_model_params mparams = llama_model_default_params();
+    mparams.n_gpu_layers = 0; // Pure ARMv8.2+dotprod+i8mm CPU on S25 for maximum stability
+
+    g_state.model = llama_model_load_from_file(model_path.c_str(), mparams);
+    if (!g_state.model) {
+        LOGE("Failed to load GGUF model: %s", model_path.c_str());
+        return env->NewStringUTF(make_error_json("GGUF model yüklenemedi: " + model_path).c_str());
+    }
+
+    llama_context_params cparams = llama_context_default_params();
+    cparams.n_ctx = 3072;
+    cparams.n_batch = 512;
+    cparams.n_ubatch = 512;
+    cparams.n_threads = n_threads;
+    cparams.n_threads_batch = n_threads;
+
+    g_state.ctx = llama_init_from_model(g_state.model, cparams);
+    if (!g_state.ctx) {
+        g_state.unload_locked();
+        return env->NewStringUTF(make_error_json("llama_context oluşturulamadı").c_str());
+    }
+
+    mtmd_context_params mtmd_params = mtmd_context_params_default();
+    mtmd_params.use_gpu = false;
+    mtmd_params.n_threads = n_threads;
+    mtmd_params.warmup = false;
+
+    g_state.mctx = mtmd_init_from_file(mmproj_path.c_str(), g_state.model, mtmd_params);
+    if (!g_state.mctx) {
+        g_state.unload_locked();
+        LOGE("Failed to load mmproj: %s", mmproj_path.c_str());
+        return env->NewStringUTF(make_error_json("mmproj vision projector yüklenemedi").c_str());
+    }
+
+    g_state.threads = n_threads;
+    g_state.model_name = model_name.empty() ? "VisionPsy2" : model_name;
+    LOGI("Loaded %s successfully (%d threads)", g_state.model_name.c_str(), n_threads);
+
+    std::string ok = "{\"ok\":true,\"model\":\"" + json_escape(g_state.model_name) +
+                     "\",\"threads\":" + std::to_string(n_threads) + "}";
+    return env->NewStringUTF(ok.c_str());
+}
+
+JNIEXPORT void JNICALL
+Java_com_padros_miragelens_nativebridge_VisionPsyBridge_nativeUnload(
+    JNIEnv * /* env */,
+    jobject /* thiz */
+) {
+    std::lock_guard<std::mutex> lock(g_state.mtx);
+    g_state.unload_locked();
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_padros_miragelens_nativebridge_VisionPsyBridge_nativeIsLoaded(
+    JNIEnv * /* env */,
+    jobject /* thiz */
+) {
+    std::lock_guard<std::mutex> lock(g_state.mtx);
+    return (g_state.model && g_state.ctx && g_state.mctx) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_padros_miragelens_nativebridge_VisionPsyBridge_nativeDescribeImage(
+    JNIEnv * env,
+    jobject /* thiz */,
+    jbyteArray jImageBytes,
+    jstring jUserPrompt,
+    jint maxTokens
+) {
+    std::lock_guard<std::mutex> lock(g_state.mtx);
+
+    if (!g_state.model || !g_state.ctx || !g_state.mctx) {
+        return env->NewStringUTF(make_error_json("VisionPsy2 modeli yüklü değil").c_str());
+    }
+
+    const auto t0 = std::chrono::steady_clock::now();
+
+    const jsize len = env->GetArrayLength(jImageBytes);
+    if (len <= 0) {
+        return env->NewStringUTF(make_error_json("Boş görüntü verisi").c_str());
+    }
+    std::vector<unsigned char> img_buf(static_cast<size_t>(len));
+    env->GetByteArrayRegion(jImageBytes, 0, len, reinterpret_cast<jbyte *>(img_buf.data()));
+
+    mtmd_helper_init_opt opt = mtmd_helper_init_opt_default();
+    mtmd_helper_bitmap_wrapper bmp_wrap = mtmd_helper_bitmap_init_from_buf(
+        g_state.mctx,
+        img_buf.data(),
+        img_buf.size(),
+        false,
+        opt
+    );
+    if (!bmp_wrap.bitmap) {
+        return env->NewStringUTF(make_error_json("Görüntü mtmd tarafından çözülemedi").c_str());
+    }
+
+    const std::string extra_prompt = jstring_to_std(env, jUserPrompt);
+    const char * marker = mtmd_default_marker();
+
+    std::ostringstream prompt_ss;
+    prompt_ss << "<|im_start|>system\n"
+              << "You are a precise on-device vision analyzer. Output ONLY a single valid JSON object with no markdown fences and no extra text:\n"
+              << "{\"scene\":\"<concise description>\",\"objects\":[{\"name\":\"<label>\",\"score\":0.92}],\"text\":[{\"line\":\"<visible text>\"}],\"relations\":[{\"subject\":\"<a>\",\"relation\":\"<rel>\",\"object\":\"<b>\"}]}\n"
+              << "<|im_end|>\n"
+              << "<|im_start|>user\n"
+              << marker << "\n"
+              << (extra_prompt.empty() ? "Identify all visible objects, read any visible text, and describe the scene in JSON." : extra_prompt)
+              << "<|im_end|>\n"
+              << "<|im_start|>assistant\n";
+
+    const std::string prompt_str = prompt_ss.str();
+
+    mtmd_input_text inp_text;
+    inp_text.text = prompt_str.c_str();
+    inp_text.text_len = prompt_str.size();
+    inp_text.add_special = true;
+    inp_text.parse_special = true;
+
+    const mtmd_bitmap * bitmaps[1] = { bmp_wrap.bitmap };
+    mtmd_input_chunks * chunks = mtmd_input_chunks_init();
+
+    int32_t tok_rc = mtmd_tokenize(g_state.mctx, chunks, &inp_text, bitmaps, 1);
+    mtmd_bitmap_free(bmp_wrap.bitmap);
+
+    if (tok_rc != 0) {
+        mtmd_input_chunks_free(chunks);
+        return env->NewStringUTF(make_error_json("mtmd_tokenize başarısız oldu").c_str());
+    }
+
+    llama_memory_clear(llama_get_memory(g_state.ctx), true);
+
+    llama_pos n_past = 0;
+    int32_t eval_rc = mtmd_helper_eval_chunks(
+        g_state.mctx,
+        g_state.ctx,
+        chunks,
+        0,
+        0,
+        512,
+        true,
+        &n_past
+    );
+    mtmd_input_chunks_free(chunks);
+
+    if (eval_rc != 0) {
+        return env->NewStringUTF(make_error_json("Görüntü/metin değerlendirmesi başarısız").c_str());
+    }
+
+    const llama_vocab * vocab = llama_model_get_vocab(g_state.model);
+    llama_sampler * smpl = llama_sampler_chain_init(llama_sampler_chain_default_params());
+    llama_sampler_chain_add(smpl, llama_sampler_init_temp(0.15f));
+    llama_sampler_chain_add(smpl, llama_sampler_init_dist(42));
+
+    const int n_predict = (maxTokens < 64) ? 256 : (maxTokens > 768 ? 768 : maxTokens);
+    std::string generated;
+    generated.reserve(1024);
+
+    llama_batch batch = llama_batch_init(1, 0, 1);
+
+    for (int i = 0; i < n_predict; ++i) {
+        llama_token token = llama_sampler_sample(smpl, g_state.ctx, -1);
+        if (llama_vocab_is_eog(vocab, token)) {
+            break;
+        }
+        char piece[256];
+        int n = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, false);
+        if (n > 0) {
+            generated.append(piece, static_cast<size_t>(n));
+        }
+
+        // Early stop once a complete balanced JSON object has been emitted
+        if (generated.find('{') != std::string::npos && !extract_json_object(generated).empty()) {
+            break;
+        }
+
+        batch.n_tokens = 1;
+        batch.token[0] = token;
+        batch.pos[0] = n_past++;
+        batch.n_seq_id[0] = 1;
+        batch.seq_id[0][0] = 0;
+        batch.logits[0] = true;
+
+        if (llama_decode(g_state.ctx, batch) != 0) {
+            break;
+        }
+    }
+
+    llama_batch_free(batch);
+    llama_sampler_free(smpl);
+
+    const auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - t0
+    ).count();
+
+    std::string json_obj = extract_json_object(generated);
+    std::string final_json;
+    if (!json_obj.empty()) {
+        // Inject meta block before the final closing brace
+        std::string meta = ",\"meta\":{\"model\":\"" + json_escape(g_state.model_name) +
+                           "\",\"engine\":\"llama.cpp-mtmd\",\"inference_ms\":" +
+                           std::to_string(elapsed_ms) + ",\"preprocess_ms\":0,\"total_ms\":" +
+                           std::to_string(elapsed_ms) + ",\"threads\":" +
+                           std::to_string(g_state.threads) + ",\"passes\":1}";
+        final_json = json_obj.substr(0, json_obj.size() - 1) + meta + "}";
+    } else {
+        // Fallback: wrap free-text response into our standard schema so the UI always renders cleanly
+        final_json = "{\"scene\":\"" + json_escape(generated) +
+                     "\",\"object_count\":0,\"objects\":[],\"text\":[],\"relations\":[]," +
+                     "\"meta\":{\"model\":\"" + json_escape(g_state.model_name) +
+                     "\",\"engine\":\"llama.cpp-mtmd\",\"inference_ms\":" +
+                     std::to_string(elapsed_ms) + ",\"preprocess_ms\":0,\"total_ms\":" +
+                     std::to_string(elapsed_ms) + ",\"threads\":" +
+                     std::to_string(g_state.threads) + ",\"passes\":1}}";
+    }
+
+    return env->NewStringUTF(final_json.c_str());
+}
+
+} // extern "C"

@@ -43,7 +43,9 @@ import com.composables.core.Scrim
 import com.composables.core.Sheet
 import com.composables.core.SheetDetent.Companion.FullyExpanded
 import com.composables.core.rememberModalBottomSheetState
+import com.padros.miragelens.data.DownloadProgress
 import com.padros.miragelens.data.FormPreset
+import com.padros.miragelens.data.VisionBackend
 import com.padros.miragelens.ui.components.CardCorner
 import com.padros.miragelens.ui.components.CleanActionButton
 import com.padros.miragelens.ui.components.CleanSwitch
@@ -61,6 +63,7 @@ import com.padros.miragelens.ui.theme.TelemetryGreen
 import com.padros.miragelens.ui.theme.VoidBlack
 
 data class WatcherSettings(
+    val activeBackend: VisionBackend = VisionBackend.MIRAGE,
     val confidenceThreshold: Float = 0.25f,
     val threads: Int = 6,
     val includeText: Boolean = true,
@@ -86,6 +89,11 @@ data class WatcherSettings(
 @Composable
 fun SettingsSheet(
     settings: WatcherSettings,
+    installedBackends: Set<VisionBackend>,
+    downloadProgress: DownloadProgress?,
+    onSelectBackend: (VisionBackend) -> Unit,
+    onDownloadBackend: (VisionBackend) -> Unit,
+    onDeleteBackend: (VisionBackend) -> Unit,
     lanIpAddress: String,
     lanRunning: Boolean,
     onToggleLan: (Boolean) -> Unit,
@@ -146,6 +154,78 @@ fun SettingsSheet(
                         )
                     }
                     CleanActionButton(label = "Bitti", accent = true, onClick = onDismiss)
+                }
+
+                // 0. Vision Model Engine (Bundled Mirage + Downloadable VisionPsy2-490M / 850M)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Vision Modeli", color = InkPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    VisionBackend.entries.forEach { backend ->
+                        val isInstalled = backend in installedBackends
+                        val isActive = settings.activeBackend == backend
+                        val dl = downloadProgress?.takeIf { it.backend == backend }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(RecessedSurface, CardCorner)
+                                .border(1.dp, if (isActive) SignalOrange else Hairline, CardCorner)
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = backend.displayName,
+                                    color = if (isActive) SignalOrange else InkPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = if (dl != null) {
+                                        "İndiriliyor: %${dl.percent} (${dl.downloadedMb}/${dl.totalMb} MB)"
+                                    } else {
+                                        backend.subtitle
+                                    },
+                                    color = InkSecondary,
+                                    fontSize = 11.sp
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            when {
+                                dl != null -> {
+                                    Text(
+                                        text = "%${dl.percent}",
+                                        color = SignalOrange,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                isInstalled -> {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        CleanActionButton(
+                                            label = if (isActive) "Aktif" else "Seç",
+                                            accent = isActive,
+                                            onClick = { onSelectBackend(backend) }
+                                        )
+                                        if (!backend.isBundled && !isActive) {
+                                            CleanActionButton(
+                                                label = "Sil",
+                                                onClick = { onDeleteBackend(backend) }
+                                            )
+                                        }
+                                    }
+                                }
+                                else -> {
+                                    CleanActionButton(
+                                        label = "İndir",
+                                        enabled = downloadProgress == null,
+                                        onClick = { onDownloadBackend(backend) }
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // 1. JSON Schema / Form Preset
