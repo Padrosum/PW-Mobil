@@ -5,18 +5,18 @@
 <h1 align="center">Padros' Watcher (PW-Mobil)</h1>
 
 <p align="center">
-  <strong>100% offline, on-device Android vision-to-JSON scanner powered by Rust and Cactus Compute Mirage — tuned for Samsung Galaxy S25.</strong>
+  <strong>Offline, on-device Android vision-to-JSON scanner built with Rust, C++, Cactus Mirage, and llama.cpp (VisionPsy2) — tuned for Samsung Galaxy S25.</strong>
 </p>
 
 <p align="center">
   <a href="https://github.com/Padrosum/PW-Mobil/releases/latest">
-    <img src="https://img.shields.io/github/v/release/Padrosum/PW-Mobil?style=flat-square&color=34D399" alt="Latest Release" />
+    <img src="https://img.shields.io/github/v/release/Padrosum/PW-Mobil?style=flat-square&color=FF4D00" alt="Latest Release" />
   </a>
   <a href="https://github.com/Padrosum/PW-Mobil/actions">
     <img src="https://img.shields.io/github/actions/workflow/status/Padrosum/PW-Mobil/android-apk.yml?style=flat-square&label=S25%20APK%20CI" alt="CI Status" />
   </a>
-  <img src="https://img.shields.io/badge/Rust-mirage--core-orange?style=flat-square&logo=rust" alt="Rust" />
-  <img src="https://img.shields.io/badge/Android-API%2035%20%7C%20arm64--v8a-38BDF8?style=flat-square&logo=android" alt="Android 15" />
+  <img src="https://img.shields.io/badge/Core-Rust%20%2B%20llama.cpp-orange?style=flat-square&logo=rust" alt="Rust + llama.cpp" />
+  <img src="https://img.shields.io/badge/Android-API%2035%20%7C%20arm64--v8a%20%7C%2016KB-38BDF8?style=flat-square&logo=android" alt="Android 15" />
   <a href="https://buymeacoffee.com/padrosum">
     <img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-padrosum-FFDD00?style=flat-square&logo=buy-me-a-coffee&logoColor=black" alt="Buy Me a Coffee" />
   </a>
@@ -24,57 +24,55 @@
 
 ---
 
-## What is Padros' Watcher?
+## Overview
 
-**Padros' Watcher** turns your smartphone into a fast, private, zero-cloud visual perception tool. Point your camera at objects or pick any photo from your gallery, and it runs **[Cactus Compute Mirage](https://cactuscompute.com/blog/mirage)** (~21.6 MB, 2-bit quantized 51.3M-parameter Vision-Language Model) directly on your device to produce clean, structured **JSON** with:
+**Padros' Watcher** turns an Android phone into a private, zero-cloud visual perception and structured-data tool. Point the camera at objects, pick photos from your gallery, run a batch of 50 images, or share an image from any app — everything executes locally on ARM64 and returns clean, typed **JSON**.
 
-- **Scene descriptions** — natural language summary of what is in frame
-- **Object detection** — open-vocabulary labels, confidence scores, and normalized bounding boxes (`[ymin, xmin, ymax, xmax]` in `0..1000` space)
-- **Grouped summary** — unique labels, per-object counts (`coffee mug ×2`), and top detection
-- **OCR** — detected text lines with confidence scores
-- **Spatial relations** — how objects relate to each other in the scene
-- **Timing & telemetry metadata** — preprocess time, inference time, canvas size, and thread count
-
-No API keys. No cloud latency. No photos ever leave your phone.
+No API keys. No cloud bills. No images ever leave your device.
 
 ---
 
-## Highlights
+## Multi-Model On-Device Architecture
 
-- **100% Offline APK (~26 MB):** `mirage.cact` (21.6 MB) is bundled uncompressed (`noCompress`) inside APK assets for instant local loading.
-- **Camera, Gallery, Batch & Share Target:**
-  - Take a high-speed single shot with CameraX
-  - Pick photos from your gallery via Android Photo Picker (EXIF orientation auto-corrected)
-  - **Batch Scan (`PickMultipleVisualMedia`):** scan up to 50 photos sequentially in Rust and export a single `.jsonl` dataset
-  - **Share → Padros' Watcher (`ACTION_SEND`):** share any image directly from Gallery, WhatsApp, or Files
-  - Toggle **Live Scan** for continuous real-time bounding boxes using zero-JPEG `YUV_420_888 → Rust` frame conversion
-- **True "Watcher" Tracking & Target Alerts:**
-  - On-device Rust **IoU + EMA tracker** assigns stable `#track_id`s, smooths live bounding boxes, and emits `entered` / `exited` JSON events
-  - Optional vibration + HUD banner alerts when watched targets (e.g. `person, cat, keys`) enter the frame
-- **Interactive 2-Pass Detail Crop:**
-  - Tap any detected bounding box to focus its metadata and trigger a **Detail Crop** re-scan directly from the full-resolution source image for sharper small-object and OCR accuracy
-- **JSON Schema / Form Presets (Mirage Constrained Extraction):**
-  - Switch between *Standard*, *Item Card*, *Document / Label*, *Artifact / Catalog*, or a *Custom JSON Schema* right inside Settings
-- **S25 → PC LAN JSON Bridge (Zero-Dependency Rust HTTP/SSE):**
-  - Toggle the built-in local server (`http://<S25-IP>:8765/latest` and `/stream`) to pipe live JSON detections over Wi-Fi to desktop scripts or AI agents
-- **Galaxy S25 (Snapdragon 8 Elite) Optimizations:**
-  - Pure `arm64-v8a` build with ARMv9 SIMD (`+neon,+dotprod,+i8mm`)
-  - Android 15 **16 KB page-size alignment** (`-Wl,-z,max-page-size=16384`, `zipalign -P 16` verified)
-  - Adaptive thread profiles (`4T` Cool / `6T` Fast / `8T` Max; auto-switches to `4T` in Live Scan)
-  - Quick **1x / 2x / 3x** optical zoom selector and **Torch** toggle for low-light scanning
-  - Pure `#000000` AMOLED UI tailored for Dynamic AMOLED 2X displays
-- **JSON Inspector, History & Export:**
-  - Copy formatted JSON to clipboard, share via Android Share Sheet, or save directly as a `.json` file
-  - On-device **Scan History** (last 50 scans stored locally)
-  - Live **Settings** dialog: confidence threshold slider (`10%–85%`), thread profile, language (`Auto / EN / TR`), OCR/Relations toggles, and custom keyword hints
+Switch vision engines directly inside **Settings → Vision Modeli**:
+
+| Engine / Model | Delivery | Size | Best For |
+| :--- | :--- | :--- | :--- |
+| **[Cactus Mirage](https://cactuscompute.com/blog/mirage)** | Bundled in APK | 22 MB | Instant shots, real-time **Live Scan** (~90 ms), bounding boxes, 2×2 SAHI Deep Scan, Auto-Refine |
+| **[qvac/VisionPsy2-490M](https://huggingface.co/qvac/VisionPsy2-490M-GGUF)** | In-app download (`Q4_K_M` + `mmproj`) | ~341 MB | Fast sub-1 GB RAM VLM reasoning via native `llama.cpp` (`libmtmd`) |
+| **[qvac/VisionPsy2-850M](https://huggingface.co/qvac/VisionPsy2-850M-GGUF)** | In-app download (`Q4_K_M` + `mmproj`) | ~550 MB | Higher-quality scene & object understanding via native `llama.cpp` (`libmtmd`) |
+
+All engines normalize into the same application JSON schema (`scene`, `object_count`, `summary`, `objects`, `text`, `relations`, `events`, `form`, `meta`), so History, `.json` export, Copy, Share, and the LAN bridge work identically across every model.
 
 ---
 
-## Download & Install (Galaxy S25 / Android `arm64-v8a`)
+## Key Features
 
-Grab the ready-to-install APK from the **[Latest Release](https://github.com/Padrosum/PW-Mobil/releases/latest)**:
+### Accuracy & Vision Pipeline (`mirage-core` in Rust)
+- **Deep Scan (`2×2` Overlapping SAHI + NMS):** Splits high-resolution photos into 1 full frame + 4 overlapping quadrants, projects tile detections and OCR back to full-image coordinates, and merges duplicates with confidence-weighted NMS.
+- **Auto-Refine (2nd Pass Verification):** Automatically crops borderline (`18%–48%`) or small (`<6%` area) detections from the full-resolution source image and re-verifies them to upgrade labels/scores or prune false positives.
+- **Image Enhancement & Sharpness Telemetry:** CatmullRom downscaling, adaptive low-light gamma/contrast lift, mild unsharp sharpening, 2×2 box-averaged `YUV_420_888 → RGB24` for Live Scan, and a Laplacian sharpness score (`meta.sharpness`).
+- **Interactive 2-Pass Detail Crop:** Tap any detected bounding box on screen to inspect its coordinates and trigger a zoomed re-scan directly from the original full-resolution photo.
+- **JSON Schema / Form Presets:** Switch between *Standard*, *Item Card*, *Document / Label*, *Artifact / Catalog*, or a *Custom JSON Schema* for constrained Mirage extraction.
 
-- Direct APK: [`padros-watcher-s25-arm64.apk`](https://github.com/Padrosum/PW-Mobil/releases/latest/download/padros-watcher-s25-arm64.apk)
+### Real-Time Watcher & Workflows
+- **IoU + EMA Object Tracker:** Assigns stable `#track_id`s in Live Scan, smooths box jitter, emits `entered` / `exited` JSON events, and triggers haptic vibration + on-screen alerts when watched target labels (e.g. `person, cat, keys`) appear.
+- **Batch Scan (`.jsonl`) & Share Target (`ACTION_SEND`):** Scan up to 50 gallery photos sequentially into a single `.jsonl` dataset, or share any image directly from Gallery, WhatsApp, or Files into **Padros' Watcher**.
+- **S25 → PC LAN JSON Bridge:** Built-in zero-dependency Rust HTTP/SSE server (`GET /latest`, `GET /stream`, `GET /health`) over local Wi-Fi so desktop scripts or AI agents can consume live detections from your phone.
+- **Full-Screen Frosted-Glass Camera UI:** Edge-to-edge CameraX viewfinder with **Haze** GPU RenderEffect frosted-glass HUD, tap-to-focus, optical `1× / 2× / 3×` zoom, torch toggle, syntax-highlighted JSON inspector, and on-device scan history (last 50 scans).
+
+### Tuned for Samsung Galaxy S25 (Snapdragon 8 Elite)
+- Pure `arm64-v8a` native binaries compiled with ARMv8.2+/ARMv9 SIMD (`+neon,+dotprod,+i8mm`)
+- Android 15 **16 KB page-size aligned** (`libmirage_core.so` 2.1 MB + `libvisionpsy.so` 9.0 MB, `zipalign -P 16` verified)
+- Adaptive thread profiles (`4T` Cool / `6T` Fast / `8T` Max; auto-scales to `4T` in Live Scan)
+
+---
+
+## Download & Install
+
+Download the ready-to-install APK from the **[Latest Release](https://github.com/Padrosum/PW-Mobil/releases/latest)**:
+
+- Direct APK (`arm64-v8a`, ~35 MB): [`padros-watcher-s25-arm64.apk`](https://github.com/Padrosum/PW-Mobil/releases/latest/download/padros-watcher-s25-arm64.apk)
 
 Or install via ADB:
 
@@ -87,21 +85,21 @@ adb install -r padros-watcher-s25-arm64.apk
 ## Architecture
 
 ```text
-Android (Kotlin + Jetpack Compose + CameraX)
-  ├── Photo Capture / Photo Picker (JPEG/PNG/WebP + EXIF)
-  ├── Live Scan (CameraX ImageAnalysis YUV_420_888)
-  └── JNI Bridge (MirageBridge.kt)
+Android (Kotlin + Jetpack Compose + CameraX + Haze 1.5 + Compose Unstyled)
+  ├── Full-Screen Viewfinder, Tap-to-Focus, 1x/2x/3x Zoom, Torch
+  ├── Photo Capture, Photo Picker, Batch Picker (.jsonl), ACTION_SEND Share Target
+  ├── In-App GGUF Model Downloader (VisionPsy2-490M / VisionPsy2-850M)
+  └── Native JNI Bridges
           │
-          ▼
-Rust Core (libmirage_core.so)
-  ├── preprocess.rs  ── Fast 512px canvas resize, 2-pass bbox crop & fused YUV420→RGB24
-  ├── tracker.rs     ── IoU + EMA box smoothing, stable track IDs & enter/exit events
-  ├── lan_server.rs  ── Zero-dependency local HTTP (/latest) & SSE (/stream) bridge
-  ├── ffi.rs         ── Direct C FFI to Cactus Runtime 4.2.2 (libcactus.a)
-  └── schema.rs      ── Typed JSON normalization, summary counts & Mirage form support
+          ├──▶ Rust Core (libmirage_core.so — 2.1 MB)
+          │      ├── preprocess.rs  ── CatmullRom, low-light enhance, unsharp, 2x2 YUV, crop
+          │      ├── fusion.rs      ── 2x2 SAHI tile projection, NMS merge & OCR dedup
+          │      ├── tracker.rs     ── IoU + EMA smoothing, track IDs & enter/exit events
+          │      ├── lan_server.rs  ── Local HTTP (/latest) & SSE (/stream) JSON bridge
+          │      └── ffi.rs         ── Cactus Runtime 4.2.2 (libcactus.a) + Mirage (22 MB)
           │
-          ▼
-Cactus Engine 4.2.2 + Mirage (mirage.cact, 2-bit ~21.6 MB)
+          └──▶ C++ Vision Engine (libvisionpsy.so — 9.0 MB)
+                 └── visionpsy_jni.cpp ── llama.cpp + libmtmd (GGUF + mmproj)
 ```
 
 ---
@@ -151,13 +149,15 @@ Cactus Engine 4.2.2 + Mirage (mirage.cact, 2-bit ~21.6 MB)
     "model": "Cactus-Compute/mirage",
     "engine": "cactus-4.2.2",
     "inference_ms": 85,
-    "preprocess_ms": 6,
-    "total_ms": 91,
+    "preprocess_ms": 8,
+    "total_ms": 93,
     "input_width": 512,
     "input_height": 384,
     "source_width": 4000,
     "source_height": 3000,
-    "threads": 6
+    "threads": 6,
+    "sharpness": 42.5,
+    "passes": 1
   }
 }
 ```
@@ -166,27 +166,28 @@ Cactus Engine 4.2.2 + Mirage (mirage.cact, 2-bit ~21.6 MB)
 
 ## Building from Source
 
-### 1. Run Rust Unit Tests & Clippy
 ```bash
+# 1. Run Rust unit tests & clippy
 cargo test --manifest-path rust/Cargo.toml
 cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
-```
 
-### 2. Build Galaxy S25 `arm64-v8a` APK
-```bash
-# Fetch Cactus 4.2.2 (android-arm64) runtime + Mirage 2-bit weights
+# 2. Fetch Cactus 4.2.2 (android-arm64) + Mirage weights
 ./scripts/fetch-cactus.sh android-arm64
 mkdir -p android/app/src/main/assets
 cp vendor/cactus/models/mirage.cact android/app/src/main/assets/mirage.cact
 
-# Compile Rust JNI library (16KB page-aligned + ARMv9 SIMD)
+# 3. Build Rust JNI core (16KB page-aligned + ARMv9 SIMD)
 cd rust
 CACTUS_LIB_DIR="$PWD/../vendor/cactus/android-arm64" \
 RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 -C target-feature=+neon,+dotprod,+i8mm" \
   cargo ndk -t arm64-v8a --platform 29 -o ../android/app/src/main/jniLibs build --release -p mirage-core
+cd ..
 
-# Assemble Release APK
-cd ../android
+# 4. Build llama.cpp libmtmd JNI engine (for VisionPsy2-490M / 850M)
+./scripts/build-llama-android.sh
+
+# 5. Assemble Release APK
+cd android
 gradle :app:assembleRelease --no-daemon
 ```
 
