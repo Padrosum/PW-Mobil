@@ -28,6 +28,26 @@ enum class VisionBackend(
         mmprojUrl = null,
         mmprojFileName = null
     ),
+    SMOLVLM2_256M(
+        id = "smolvlm2_256m",
+        displayName = "SmolVLM2-256M",
+        subtitle = "HuggingFace GGUF Q8_0 · ~266 MB · Ultra Küçük",
+        approxSizeMb = 266,
+        ggufUrl = "https://huggingface.co/ggml-org/SmolVLM2-256M-Video-Instruct-GGUF/resolve/main/SmolVLM2-256M-Video-Instruct-Q8_0.gguf",
+        ggufFileName = "SmolVLM2-256M-Video-Instruct-Q8_0.gguf",
+        mmprojUrl = "https://huggingface.co/ggml-org/SmolVLM2-256M-Video-Instruct-GGUF/resolve/main/mmproj-SmolVLM2-256M-Video-Instruct-Q8_0.gguf",
+        mmprojFileName = "mmproj-SmolVLM2-256M-Video-Instruct-Q8_0.gguf"
+    ),
+    SMOLVLM2_500M(
+        id = "smolvlm2_500m",
+        displayName = "SmolVLM2-500M",
+        subtitle = "HuggingFace GGUF Q8_0 · ~520 MB · Kompakt VLM",
+        approxSizeMb = 520,
+        ggufUrl = "https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF/resolve/main/SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
+        ggufFileName = "SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
+        mmprojUrl = "https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF/resolve/main/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
+        mmprojFileName = "mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf"
+    ),
     VISIONPSY2_490M(
         id = "visionpsy2_490m",
         displayName = "VisionPsy2-490M",
@@ -134,7 +154,7 @@ class GgufModelManager(private val context: Context) {
                 connectTimeout = 20_000
                 readTimeout = 30_000
                 instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "PadrosWatcher/0.7.0")
+                setRequestProperty("User-Agent", "PadrosWatcher/0.8.0")
             }
             val code = conn.responseCode
             if (code in 300..399) {

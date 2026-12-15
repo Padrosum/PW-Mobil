@@ -603,6 +603,8 @@ fun MirageLensApp(
                             !modelReady -> "Yükleniyor..."
                             lanRunning -> "Watcher · LAN"
                             isLiveMode -> "Canlı · 4T"
+                            settings.activeBackend == VisionBackend.SMOLVLM2_256M -> "SmolVLM2 256M"
+                            settings.activeBackend == VisionBackend.SMOLVLM2_500M -> "SmolVLM2 500M"
                             settings.activeBackend == VisionBackend.VISIONPSY2_490M -> "Psy2 490M"
                             settings.activeBackend == VisionBackend.VISIONPSY2_850M -> "Psy2 850M"
                             else -> "Watcher · ${settings.threads}T"

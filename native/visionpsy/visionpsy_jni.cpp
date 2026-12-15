@@ -240,17 +240,35 @@ Java_com_padros_miragelens_nativebridge_VisionPsyBridge_nativeDescribeImage(
 
     const std::string extra_prompt = jstring_to_std(env, jUserPrompt);
     const char * marker = mtmd_default_marker();
+    const bool is_smolvlm = (g_state.model_name.find("SmolVLM") != std::string::npos) ||
+                            (g_state.model_name.find("smolvlm") != std::string::npos);
+
+    const std::string task_instruction = extra_prompt.empty()
+        ? "Identify all visible objects, read any visible text, and describe the scene in JSON."
+        : extra_prompt;
 
     std::ostringstream prompt_ss;
-    prompt_ss << "<|im_start|>system\n"
-              << "You are a precise on-device vision analyzer. Output ONLY a single valid JSON object with no markdown fences and no extra text:\n"
-              << "{\"scene\":\"<concise description>\",\"objects\":[{\"name\":\"<label>\",\"score\":0.92}],\"text\":[{\"line\":\"<visible text>\"}],\"relations\":[{\"subject\":\"<a>\",\"relation\":\"<rel>\",\"object\":\"<b>\"}]}\n"
-              << "<|im_end|>\n"
-              << "<|im_start|>user\n"
-              << marker << "\n"
-              << (extra_prompt.empty() ? "Identify all visible objects, read any visible text, and describe the scene in JSON." : extra_prompt)
-              << "<|im_end|>\n"
-              << "<|im_start|>assistant\n";
+    if (is_smolvlm) {
+        // SmolVLM2 native Idefics3 chat template
+        prompt_ss << "<|im_start|>User:"
+                  << marker
+                  << "You are a precise on-device vision analyzer. Output ONLY a single valid JSON object with no markdown fences:\n"
+                  << "{\"scene\":\"<concise description>\",\"objects\":[{\"name\":\"<label>\",\"score\":0.92}],\"text\":[{\"line\":\"<visible text>\"}],\"relations\":[{\"subject\":\"<a>\",\"relation\":\"<rel>\",\"object\":\"<b>\"}]}\n"
+                  << task_instruction
+                  << "<end_of_utterance>\n"
+                  << "Assistant:";
+    } else {
+        // Qwen / VisionPsy2 ChatML template
+        prompt_ss << "<|im_start|>system\n"
+                  << "You are a precise on-device vision analyzer. Output ONLY a single valid JSON object with no markdown fences and no extra text:\n"
+                  << "{\"scene\":\"<concise description>\",\"objects\":[{\"name\":\"<label>\",\"score\":0.92}],\"text\":[{\"line\":\"<visible text>\"}],\"relations\":[{\"subject\":\"<a>\",\"relation\":\"<rel>\",\"object\":\"<b>\"}]}\n"
+                  << "<|im_end|>\n"
+                  << "<|im_start|>user\n"
+                  << marker << "\n"
+                  << task_instruction
+                  << "<|im_end|>\n"
+                  << "<|im_start|>assistant\n";
+    }
 
     const std::string prompt_str = prompt_ss.str();
 

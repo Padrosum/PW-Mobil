@@ -46,6 +46,8 @@ Switch models anytime under **Settings → Vision Modeli**:
 | Engine / Model | Delivery | Size | Typical Speed (S25) | Best For |
 | :--- | :--- | :--- | :--- | :--- |
 | **[Cactus Mirage](https://cactuscompute.com/blog/mirage)** | Bundled in APK | 22 MB | ~90 ms | Instant shots, real-time **Live Scan**, bounding boxes, 2×2 SAHI Deep Scan, Auto-Refine, constrained `form` schemas |
+| **[SmolVLM2-256M](https://huggingface.co/ggml-org/SmolVLM2-256M-Video-Instruct-GGUF)** | In-app download (`Q8_0` + `mmproj`) | ~266 MB | ~1–2 s | Ultra-small HuggingFace VLM via native `llama.cpp` (`libmtmd`) |
+| **[SmolVLM2-500M](https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF)** | In-app download (`Q8_0` + `mmproj`) | ~520 MB | ~2–3 s | Compact HuggingFace VLM with stronger captioning & scene detail |
 | **[qvac/VisionPsy2-490M](https://huggingface.co/qvac/VisionPsy2-490M-GGUF)** | In-app download (`Q4_K_M` + `mmproj`) | ~341 MB | ~2–3 s | Fast sub-1 GB RAM VLM reasoning via native `llama.cpp` (`libmtmd`) |
 | **[qvac/VisionPsy2-850M](https://huggingface.co/qvac/VisionPsy2-850M-GGUF)** | In-app download (`Q4_K_M` + `mmproj`) | ~550 MB | ~3–4 s | Richer scene & object understanding via native `llama.cpp` (`libmtmd`) |
 
