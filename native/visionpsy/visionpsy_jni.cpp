@@ -121,6 +121,21 @@ std::string extract_json_object(const std::string & raw) {
     return "";
 }
 
+// GBNF grammar guaranteeing 100% valid structured JSON matching Padros' Watcher schema
+// while allowing full UTF-8 (including Turkish characters) inside string literals.
+static const char * kVisionJsonGbnf = R"GBNF(
+root      ::= "{" ws "\"scene\"" ws ":" ws string "," ws "\"objects\"" ws ":" ws obj-list "," ws "\"text\"" ws ":" ws text-list "," ws "\"relations\"" ws ":" ws rel-list ws "}"
+obj-list  ::= "[" ws (obj-item (ws "," ws obj-item)*)? ws "]"
+obj-item  ::= "{" ws "\"name\"" ws ":" ws string "," ws "\"score\"" ws ":" ws score ws "}"
+text-list ::= "[" ws (text-item (ws "," ws text-item)*)? ws "]"
+text-item ::= "{" ws "\"line\"" ws ":" ws string ws "}"
+rel-list  ::= "[" ws (rel-item (ws "," ws rel-item)*)? ws "]"
+rel-item  ::= "{" ws "\"subject\"" ws ":" ws string "," ws "\"relation\"" ws ":" ws string "," ws "\"object\"" ws ":" ws string ws "}"
+score     ::= "0." [0-9] [0-9]? | "1.0" | "1"
+string    ::= "\"" ([^"\\\x7F\x00-\x1F] | "\\" (["\\/bfnrt] | "u" [0-9a-fA-F]{4}))* "\""
+ws        ::= [ \t\n]{0,4}
+)GBNF";
+
 // Runs heavy llama.cpp / shaderc / mtmd work on a dedicated 8 MB stack pthread
 // to avoid Android's 1 MB Dispatchers.IO JVM worker thread stack overflow.
 std::string run_on_large_stack(std::function<std::string()> fn) {
@@ -460,6 +475,14 @@ Java_com_padros_miragelens_nativebridge_VisionPsyBridge_nativeDescribeImage(
 
     const llama_vocab * vocab = llama_model_get_vocab(g_state.model);
     llama_sampler * smpl = llama_sampler_chain_init(llama_sampler_chain_default_params());
+    bool grammar_active = false;
+    llama_sampler * grammar_smpl = llama_sampler_init_grammar(vocab, kVisionJsonGbnf, "root");
+    if (grammar_smpl) {
+        llama_sampler_chain_add(smpl, grammar_smpl);
+        grammar_active = true;
+    } else {
+        LOGE("GBNF grammar init failed; continuing without grammar constraint");
+    }
     llama_sampler_chain_add(smpl, llama_sampler_init_temp(0.15f));
     llama_sampler_chain_add(smpl, llama_sampler_init_dist(42));
 
@@ -509,7 +532,9 @@ Java_com_padros_miragelens_nativebridge_VisionPsyBridge_nativeDescribeImage(
     if (!json_obj.empty()) {
         // Inject meta block before the final closing brace
         std::string meta = ",\"meta\":{\"model\":\"" + json_escape(g_state.model_name) +
-                           "\",\"engine\":\"llama.cpp-mtmd\",\"inference_ms\":" +
+                           "\",\"engine\":\"llama.cpp-mtmd\",\"grammar\":\"" +
+                           std::string(grammar_active ? "gbnf" : "none") +
+                           "\",\"inference_ms\":" +
                            std::to_string(elapsed_ms) + ",\"preprocess_ms\":0,\"total_ms\":" +
                            std::to_string(elapsed_ms) + ",\"threads\":" +
                            std::to_string(g_state.threads) + ",\"passes\":1}";
