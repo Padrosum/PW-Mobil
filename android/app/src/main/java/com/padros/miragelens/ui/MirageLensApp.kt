@@ -312,7 +312,7 @@ fun MirageLensApp(
                         }
                         val vlmBytes = bitmap?.let { encodeScaledJpeg(it, maxEdge = 512, quality = 88) } ?: bytes
                         val vlmJson = try {
-                            VisionPsyBridge.nativeDescribeImage(vlmBytes, extraPrompt, 320)
+                            VisionPsyBridge.nativeDescribeImage(vlmBytes, extraPrompt, 384)
                         } catch (t: Throwable) {
                             """{"error":"VLM çalıştırma hatası: ${t.message ?: t.javaClass.simpleName}"}"""
                         }
