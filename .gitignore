@@ -12,6 +12,7 @@ android/app/src/main/assets/mirage.cact
 rust/target/
 vendor/cactus/
 vendor/llama.cpp/
+vendor/Vulkan-Headers/
 native/visionpsy/build/
 *.apk
 *.aab

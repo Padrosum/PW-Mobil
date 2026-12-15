@@ -13,7 +13,8 @@ object VisionPsyBridge {
         modelPath: String,
         mmprojPath: String,
         modelName: String,
-        threads: Int
+        threads: Int,
+        useGpu: Boolean
     ): String
 
     external fun nativeUnload()

@@ -139,6 +139,7 @@ fun MirageLensApp(
         mutableStateOf(VisionBackend.entries.filter { ggufManager.isInstalled(it) }.toSet())
     }
     var loadedGgufBackend by remember { mutableStateOf<VisionBackend?>(null) }
+    var loadedGgufGpu by remember { mutableStateOf<Boolean?>(null) }
     var downloadProgress by remember { mutableStateOf<DownloadProgress?>(null) }
 
     var modelReady by remember { mutableStateOf(false) }
@@ -283,17 +284,22 @@ fun MirageLensApp(
                     if (mFile == null || pFile == null || !ggufManager.isInstalled(backend)) {
                         """{"error":"${backend.displayName} henüz indirilmedi. Ayarlar'dan indirin."}"""
                     } else {
-                        if (loadedGgufBackend != backend || !VisionPsyBridge.nativeIsLoaded()) {
+                        if (loadedGgufBackend != backend ||
+                            loadedGgufGpu != settings.useVulkanGpu ||
+                            !VisionPsyBridge.nativeIsLoaded()
+                        ) {
                             val initRes = VisionPsyBridge.nativeInit(
                                 mFile.absolutePath,
                                 pFile.absolutePath,
                                 backend.displayName,
-                                settings.threads
+                                settings.threads,
+                                settings.useVulkanGpu
                             )
                             if (initRes.contains("\"error\"")) {
                                 return@withContext initRes
                             }
                             loadedGgufBackend = backend
+                            loadedGgufGpu = settings.useVulkanGpu
                         }
                         val extraPrompt = buildString {
                             append("Identify all visible objects, read any visible text, and describe the scene in JSON.")
@@ -304,7 +310,18 @@ fun MirageLensApp(
                                 append(" Write the scene description in Turkish.")
                             }
                         }
-                        VisionPsyBridge.nativeDescribeImage(bytes, extraPrompt, 320)
+                        val vlmJson = VisionPsyBridge.nativeDescribeImage(bytes, extraPrompt, 320)
+                        if (settings.hybridBbox && !vlmJson.contains("\"error\"")) {
+                            val mirageJson = MirageBridge.nativeDescribeImage(bytes, rotationDegrees, configJson)
+                            com.padros.miragelens.data.HybridJsonMerger.merge(
+                                mirageJson = mirageJson,
+                                vlmJson = vlmJson,
+                                vlmName = backend.displayName,
+                                gpuEnabled = settings.useVulkanGpu
+                            )
+                        } else {
+                            vlmJson
+                        }
                     }
                 }
             }
@@ -603,8 +620,6 @@ fun MirageLensApp(
                             !modelReady -> "Yükleniyor..."
                             lanRunning -> "Watcher · LAN"
                             isLiveMode -> "Canlı · 4T"
-                            settings.activeBackend == VisionBackend.SMOLVLM2_256M -> "SmolVLM2 256M"
-                            settings.activeBackend == VisionBackend.SMOLVLM2_500M -> "SmolVLM2 500M"
                             settings.activeBackend == VisionBackend.VISIONPSY2_490M -> "Psy2 490M"
                             settings.activeBackend == VisionBackend.VISIONPSY2_850M -> "Psy2 850M"
                             else -> "Watcher · ${settings.threads}T"

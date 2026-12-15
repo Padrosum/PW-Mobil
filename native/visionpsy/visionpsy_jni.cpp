@@ -126,7 +126,8 @@ Java_com_padros_miragelens_nativebridge_VisionPsyBridge_nativeInit(
     jstring jModelPath,
     jstring jMmprojPath,
     jstring jModelName,
-    jint threads
+    jint threads,
+    jboolean jUseGpu
 ) {
     std::lock_guard<std::mutex> lock(g_state.mtx);
 
@@ -134,6 +135,7 @@ Java_com_padros_miragelens_nativebridge_VisionPsyBridge_nativeInit(
     const std::string mmproj_path = jstring_to_std(env, jMmprojPath);
     const std::string model_name = jstring_to_std(env, jModelName);
     const int n_threads = (threads < 1) ? 4 : (threads > 8 ? 8 : threads);
+    const bool want_gpu = (jUseGpu == JNI_TRUE);
 
     g_state.unload_locked();
 
@@ -142,46 +144,62 @@ Java_com_padros_miragelens_nativebridge_VisionPsyBridge_nativeInit(
         g_state.backend_inited = true;
     }
 
-    llama_model_params mparams = llama_model_default_params();
-    mparams.n_gpu_layers = 0; // Pure ARMv8.2+dotprod+i8mm CPU on S25 for maximum stability
-
-    g_state.model = llama_model_load_from_file(model_path.c_str(), mparams);
-    if (!g_state.model) {
-        LOGE("Failed to load GGUF model: %s", model_path.c_str());
-        return env->NewStringUTF(make_error_json("GGUF model yüklenemedi: " + model_path).c_str());
-    }
-
-    llama_context_params cparams = llama_context_default_params();
-    cparams.n_ctx = 3072;
-    cparams.n_batch = 512;
-    cparams.n_ubatch = 512;
-    cparams.n_threads = n_threads;
-    cparams.n_threads_batch = n_threads;
-
-    g_state.ctx = llama_init_from_model(g_state.model, cparams);
-    if (!g_state.ctx) {
+    auto try_load = [&](bool use_gpu) -> std::string {
         g_state.unload_locked();
-        return env->NewStringUTF(make_error_json("llama_context oluşturulamadı").c_str());
+
+        llama_model_params mparams = llama_model_default_params();
+        mparams.n_gpu_layers = use_gpu ? 99 : 0;
+
+        g_state.model = llama_model_load_from_file(model_path.c_str(), mparams);
+        if (!g_state.model) {
+            return "GGUF model yüklenemedi: " + model_path;
+        }
+
+        llama_context_params cparams = llama_context_default_params();
+        cparams.n_ctx = 3072;
+        cparams.n_batch = 512;
+        cparams.n_ubatch = 512;
+        cparams.n_threads = n_threads;
+        cparams.n_threads_batch = n_threads;
+
+        g_state.ctx = llama_init_from_model(g_state.model, cparams);
+        if (!g_state.ctx) {
+            g_state.unload_locked();
+            return "llama_context oluşturulamadı";
+        }
+
+        mtmd_context_params mtmd_params = mtmd_context_params_default();
+        mtmd_params.use_gpu = use_gpu;
+        mtmd_params.n_threads = n_threads;
+        mtmd_params.warmup = false;
+
+        g_state.mctx = mtmd_init_from_file(mmproj_path.c_str(), g_state.model, mtmd_params);
+        if (!g_state.mctx) {
+            g_state.unload_locked();
+            return "mmproj vision projector yüklenemedi";
+        }
+        return "";
+    };
+
+    bool active_gpu = want_gpu;
+    std::string err = try_load(want_gpu);
+    if (!err.empty() && want_gpu) {
+        LOGE("Vulkan GPU init failed (%s), falling back to CPU", err.c_str());
+        active_gpu = false;
+        err = try_load(false);
     }
-
-    mtmd_context_params mtmd_params = mtmd_context_params_default();
-    mtmd_params.use_gpu = false;
-    mtmd_params.n_threads = n_threads;
-    mtmd_params.warmup = false;
-
-    g_state.mctx = mtmd_init_from_file(mmproj_path.c_str(), g_state.model, mtmd_params);
-    if (!g_state.mctx) {
-        g_state.unload_locked();
-        LOGE("Failed to load mmproj: %s", mmproj_path.c_str());
-        return env->NewStringUTF(make_error_json("mmproj vision projector yüklenemedi").c_str());
+    if (!err.empty()) {
+        LOGE("Failed to load model: %s", err.c_str());
+        return env->NewStringUTF(make_error_json(err).c_str());
     }
 
     g_state.threads = n_threads;
     g_state.model_name = model_name.empty() ? "VisionPsy2" : model_name;
-    LOGI("Loaded %s successfully (%d threads)", g_state.model_name.c_str(), n_threads);
+    LOGI("Loaded %s successfully (%d threads, gpu=%d)", g_state.model_name.c_str(), n_threads, active_gpu ? 1 : 0);
 
     std::string ok = "{\"ok\":true,\"model\":\"" + json_escape(g_state.model_name) +
-                     "\",\"threads\":" + std::to_string(n_threads) + "}";
+                     "\",\"threads\":" + std::to_string(n_threads) +
+                     ",\"gpu\":" + std::string(active_gpu ? "true" : "false") + "}";
     return env->NewStringUTF(ok.c_str());
 }
 

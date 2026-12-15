@@ -46,12 +46,10 @@ Modeller arasında **Ayarlar → Vision Modeli** bölümünden tek tıkla geçi�
 | Motor / Model | Dağıtım | Boyut | Ortalama Hız (S25) | En İyi Kullanım Alanı |
 | :--- | :--- | :--- | :--- | :--- |
 | **[Cactus Mirage](https://cactuscompute.com/blog/mirage)** | APK'ya gömülü | 22 MB | ~90 ms | Anlık çekim, gerçek zamanlı **Canlı Tarama**, nesne kutuları (`bbox`), 2×2 SAHI Derin Tarama, Auto-Refine, özel `form` şemaları |
-| **[SmolVLM2-256M](https://huggingface.co/ggml-org/SmolVLM2-256M-Video-Instruct-GGUF)** | Uygulama içi indirme (`Q8_0` + `mmproj`) | ~266 MB | ~1–2 sn | Ultra küçük HuggingFace VLM (`llama.cpp` / `libmtmd`) |
-| **[SmolVLM2-500M](https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF)** | Uygulama içi indirme (`Q8_0` + `mmproj`) | ~520 MB | ~2–3 sn | Kompakt HuggingFace VLM, daha tutarlı sahne ve nesne açıklaması |
 | **[qvac/VisionPsy2-490M](https://huggingface.co/qvac/VisionPsy2-490M-GGUF)** | Uygulama içi indirme (`Q4_K_M` + `mmproj`) | ~341 MB | ~2–3 sn | 1 GB altı RAM ile hızlı VLM sahne ve eşya analizi (`llama.cpp` / `libmtmd`) |
 | **[qvac/VisionPsy2-850M](https://huggingface.co/qvac/VisionPsy2-850M-GGUF)** | Uygulama içi indirme (`Q4_K_M` + `mmproj`) | ~550 MB | ~3–4 sn | Daha yüksek kaliteli sahne ve eşya tanımlama (`llama.cpp` / `libmtmd`) |
 
-> **İpucu:** Tek kare/galeri için VisionPsy2 seçili olsa bile **Canlı Tarama** hız ve ısı dengesi için otomatik olarak Cactus Mirage ile devam eder.
+> **İpucu:** Ayarlar'dan **Hibrit Tarama (Mirage Kutu + VLM)** ve **Vulkan GPU (Adreno 830)** seçenekleri açıkken, Mirage ~90 ms'de nesne kutularını (`bbox`) çıkarır; seçili VisionPsy2 modeli ise Vulkan GPU üzerinde sahne, OCR ve ilişkileri derinleştirip tek JSON'da birleştirir. **Canlı Tarama** hız ve ısı dengesi için otomatik olarak Cactus Mirage ile devam eder.
 
 ---
 

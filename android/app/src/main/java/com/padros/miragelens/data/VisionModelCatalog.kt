@@ -28,26 +28,6 @@ enum class VisionBackend(
         mmprojUrl = null,
         mmprojFileName = null
     ),
-    SMOLVLM2_256M(
-        id = "smolvlm2_256m",
-        displayName = "SmolVLM2-256M",
-        subtitle = "HuggingFace GGUF Q8_0 · ~266 MB · Ultra Küçük",
-        approxSizeMb = 266,
-        ggufUrl = "https://huggingface.co/ggml-org/SmolVLM2-256M-Video-Instruct-GGUF/resolve/main/SmolVLM2-256M-Video-Instruct-Q8_0.gguf",
-        ggufFileName = "SmolVLM2-256M-Video-Instruct-Q8_0.gguf",
-        mmprojUrl = "https://huggingface.co/ggml-org/SmolVLM2-256M-Video-Instruct-GGUF/resolve/main/mmproj-SmolVLM2-256M-Video-Instruct-Q8_0.gguf",
-        mmprojFileName = "mmproj-SmolVLM2-256M-Video-Instruct-Q8_0.gguf"
-    ),
-    SMOLVLM2_500M(
-        id = "smolvlm2_500m",
-        displayName = "SmolVLM2-500M",
-        subtitle = "HuggingFace GGUF Q8_0 · ~520 MB · Kompakt VLM",
-        approxSizeMb = 520,
-        ggufUrl = "https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF/resolve/main/SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
-        ggufFileName = "SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
-        mmprojUrl = "https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF/resolve/main/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
-        mmprojFileName = "mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf"
-    ),
     VISIONPSY2_490M(
         id = "visionpsy2_490m",
         displayName = "VisionPsy2-490M",
@@ -154,7 +134,7 @@ class GgufModelManager(private val context: Context) {
                 connectTimeout = 20_000
                 readTimeout = 30_000
                 instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "PadrosWatcher/0.8.0")
+                setRequestProperty("User-Agent", "PadrosWatcher/0.9.0")
             }
             val code = conn.responseCode
             if (code in 300..399) {
@@ -206,6 +186,121 @@ class GgufModelManager(private val context: Context) {
             return baseDownloaded + written
         } finally {
             conn.disconnect()
+        }
+    }
+}
+
+/**
+ * Merges fast Cactus Mirage bounding boxes (~90 ms) with deeper GGUF VLM
+ * scene/text/relations output into a single unified JSON response.
+ */
+object HybridJsonMerger {
+    fun merge(
+        mirageJson: String,
+        vlmJson: String,
+        vlmName: String,
+        gpuEnabled: Boolean
+    ): String {
+        return try {
+            val mirage = org.json.JSONObject(mirageJson)
+            val vlm = org.json.JSONObject(vlmJson)
+            if (mirage.has("error")) return vlmJson
+
+            val out = org.json.JSONObject()
+
+            // Prefer VLM's richer scene description, fallback to Mirage
+            val vlmScene = vlm.optString("scene", "").trim()
+            val mirageScene = mirage.optString("scene", "").trim()
+            out.put("scene", if (vlmScene.isNotEmpty()) vlmScene else mirageScene)
+
+            // Keep all Mirage objects (with accurate bboxes) and append novel VLM labels
+            val mergedObjects = org.json.JSONArray()
+            val seenNames = HashSet<String>()
+            val mirageObjs = mirage.optJSONArray("objects")
+            if (mirageObjs != null) {
+                for (i in 0 until mirageObjs.length()) {
+                    val obj = mirageObjs.optJSONObject(i) ?: continue
+                    mergedObjects.put(obj)
+                    seenNames.add(obj.optString("name", "").trim().lowercase())
+                }
+            }
+            val vlmObjs = vlm.optJSONArray("objects")
+            if (vlmObjs != null) {
+                for (i in 0 until vlmObjs.length()) {
+                    val obj = vlmObjs.optJSONObject(i) ?: continue
+                    val norm = obj.optString("name", "").trim().lowercase()
+                    if (norm.isNotEmpty() && seenNames.add(norm)) {
+                        mergedObjects.put(obj)
+                    }
+                }
+            }
+            out.put("objects", mergedObjects)
+
+            // Rebuild summary counts across merged objects
+            val counts = LinkedHashMap<String, Int>()
+            for (i in 0 until mergedObjects.length()) {
+                val n = mergedObjects.optJSONObject(i)?.optString("name", "")?.trim().orEmpty()
+                if (n.isNotEmpty()) counts[n] = (counts[n] ?: 0) + 1
+            }
+            val summary = org.json.JSONObject()
+            counts.forEach { (k, v) -> summary.put(k, v) }
+            out.put("summary", summary)
+
+            // Merge OCR text lines (VLM first, then Mirage, deduplicated)
+            val mergedText = org.json.JSONArray()
+            val seenLines = HashSet<String>()
+            listOf(vlm.optJSONArray("text"), mirage.optJSONArray("text")).forEach { arr ->
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        val item = arr.optJSONObject(i) ?: continue
+                        val line = item.optString("line", "").trim()
+                        if (line.isNotEmpty() && seenLines.add(line.lowercase())) {
+                            mergedText.put(item)
+                        }
+                    }
+                }
+            }
+            out.put("text", mergedText)
+
+            // Merge spatial relations
+            val mergedRel = org.json.JSONArray()
+            val seenRel = HashSet<String>()
+            listOf(vlm.optJSONArray("relations"), mirage.optJSONArray("relations")).forEach { arr ->
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        val r = arr.optJSONObject(i) ?: continue
+                        val key = "${r.optString("subject")}|${r.optString("relation")}|${r.optString("object")}".lowercase()
+                        if (seenRel.add(key)) mergedRel.put(r)
+                    }
+                }
+            }
+            out.put("relations", mergedRel)
+
+            // Preserve Mirage form/events if present
+            if (mirage.has("form")) out.put("form", mirage.get("form"))
+            if (mirage.has("events")) out.put("events", mirage.get("events"))
+
+            // Combined metadata
+            val mMeta = mirage.optJSONObject("meta")
+            val vMeta = vlm.optJSONObject("meta")
+            val mMs = mMeta?.optLong("inference_ms", 0L) ?: 0L
+            val vMs = vMeta?.optLong("inference_ms", 0L) ?: 0L
+            val meta = org.json.JSONObject().apply {
+                put("model", "$vlmName + Mirage BBox")
+                put("hybrid", true)
+                put("vulkan_gpu", gpuEnabled)
+                put("inference_ms", mMs + vMs)
+                put("mirage_ms", mMs)
+                put("vlm_ms", vMs)
+                if (mMeta != null && mMeta.has("image_width")) {
+                    put("image_width", mMeta.optInt("image_width"))
+                    put("image_height", mMeta.optInt("image_height"))
+                }
+            }
+            out.put("meta", meta)
+            out.toString(2)
+        } catch (_: Exception) {
+            vlmJson
         }
     }
 }
