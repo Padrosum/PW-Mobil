@@ -1,6 +1,7 @@
 #include <jni.h>
 #include <android/log.h>
 
+#include "ggml-backend.h"
 #include "llama.h"
 #include "mtmd.h"
 #include "mtmd-helper.h"
@@ -187,33 +188,61 @@ Java_com_padros_miragelens_nativebridge_VisionPsyBridge_nativeInit(
     auto try_load = [&](bool use_gpu) -> std::string {
         g_state.unload_locked();
 
+        static ggml_backend_dev_t cpu_only_devs[2] = { nullptr, nullptr };
         llama_model_params mparams = llama_model_default_params();
-        mparams.n_gpu_layers = use_gpu ? 99 : 0;
+        if (!use_gpu) {
+            // Strictly isolate CPU backend so Vulkan queue is never touched
+            ggml_backend_dev_t cpu_dev = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_CPU);
+            if (cpu_dev) {
+                cpu_only_devs[0] = cpu_dev;
+                cpu_only_devs[1] = nullptr;
+                mparams.devices = cpu_only_devs;
+            }
+            mparams.n_gpu_layers = 0;
+        } else {
+            mparams.n_gpu_layers = 99;
+        }
 
-        g_state.model = llama_model_load_from_file(model_path.c_str(), mparams);
+        try {
+            g_state.model = llama_model_load_from_file(model_path.c_str(), mparams);
+        } catch (const std::exception & e) {
+            return std::string("GGUF model yükleme istisnası: ") + e.what();
+        }
         if (!g_state.model) {
             return "GGUF model yüklenemedi: " + model_path;
         }
 
         llama_context_params cparams = llama_context_default_params();
         cparams.n_ctx = 4096;
-        cparams.n_batch = 1024;
-        cparams.n_ubatch = 512;
+        // Smaller batch on Adreno Vulkan avoids VK_ERROR_DEVICE_LOST watchdog resets
+        cparams.n_batch = use_gpu ? 128 : 512;
+        cparams.n_ubatch = use_gpu ? 64 : 256;
         cparams.n_threads = n_threads;
         cparams.n_threads_batch = n_threads;
 
-        g_state.ctx = llama_init_from_model(g_state.model, cparams);
+        try {
+            g_state.ctx = llama_init_from_model(g_state.model, cparams);
+        } catch (const std::exception & e) {
+            g_state.unload_locked();
+            return std::string("llama_context istisnası: ") + e.what();
+        }
         if (!g_state.ctx) {
             g_state.unload_locked();
             return "llama_context oluşturulamadı";
         }
 
         mtmd_context_params mtmd_params = mtmd_context_params_default();
-        mtmd_params.use_gpu = use_gpu;
+        // Keep vision encoder on CPU (fast on S25 Oryon, prevents Adreno ViT Vulkan DeviceLost)
+        mtmd_params.use_gpu = false;
         mtmd_params.n_threads = n_threads;
         mtmd_params.warmup = false;
 
-        g_state.mctx = mtmd_init_from_file(mmproj_path.c_str(), g_state.model, mtmd_params);
+        try {
+            g_state.mctx = mtmd_init_from_file(mmproj_path.c_str(), g_state.model, mtmd_params);
+        } catch (const std::exception & e) {
+            g_state.unload_locked();
+            return std::string("mmproj istisnası: ") + e.what();
+        }
         if (!g_state.mctx) {
             g_state.unload_locked();
             return "mmproj vision projector yüklenemedi";
@@ -330,41 +359,48 @@ Java_com_padros_miragelens_nativebridge_VisionPsyBridge_nativeDescribeImage(
     inp_text.parse_special = true;
 
     auto run_eval = [&](llama_pos & out_past, int32_t & out_tok_rc, int32_t & out_eval_rc, size_t & out_n_tokens) -> bool {
-        mtmd_helper_init_opt opt = mtmd_helper_init_opt_default();
-        mtmd_helper_bitmap_wrapper bmp_wrap = mtmd_helper_bitmap_init_from_buf(
-            g_state.mctx,
-            img_buf.data(),
-            img_buf.size(),
-            false,
-            opt
-        );
-        if (!bmp_wrap.bitmap) {
-            out_tok_rc = -99;
-            return false;
-        }
-        const mtmd_bitmap * bitmaps[1] = { bmp_wrap.bitmap };
-        mtmd_input_chunks * chunks = mtmd_input_chunks_init();
-        out_tok_rc = mtmd_tokenize(g_state.mctx, chunks, &inp_text, bitmaps, 1);
-        mtmd_bitmap_free(bmp_wrap.bitmap);
-        if (out_tok_rc != 0) {
+        try {
+            mtmd_helper_init_opt opt = mtmd_helper_init_opt_default();
+            mtmd_helper_bitmap_wrapper bmp_wrap = mtmd_helper_bitmap_init_from_buf(
+                g_state.mctx,
+                img_buf.data(),
+                img_buf.size(),
+                false,
+                opt
+            );
+            if (!bmp_wrap.bitmap) {
+                out_tok_rc = -99;
+                return false;
+            }
+            const mtmd_bitmap * bitmaps[1] = { bmp_wrap.bitmap };
+            mtmd_input_chunks * chunks = mtmd_input_chunks_init();
+            out_tok_rc = mtmd_tokenize(g_state.mctx, chunks, &inp_text, bitmaps, 1);
+            mtmd_bitmap_free(bmp_wrap.bitmap);
+            if (out_tok_rc != 0) {
+                mtmd_input_chunks_free(chunks);
+                return false;
+            }
+            out_n_tokens = mtmd_helper_get_n_tokens(chunks);
+            llama_memory_clear(llama_get_memory(g_state.ctx), true);
+            out_past = 0;
+            const int32_t eval_batch = g_state.using_gpu ? 128 : 512;
+            out_eval_rc = mtmd_helper_eval_chunks(
+                g_state.mctx,
+                g_state.ctx,
+                chunks,
+                0,
+                0,
+                eval_batch,
+                true,
+                &out_past
+            );
             mtmd_input_chunks_free(chunks);
+            return out_eval_rc == 0;
+        } catch (const std::exception & e) {
+            LOGE("run_eval exception: %s", e.what());
+            out_eval_rc = -77;
             return false;
         }
-        out_n_tokens = mtmd_helper_get_n_tokens(chunks);
-        llama_memory_clear(llama_get_memory(g_state.ctx), true);
-        out_past = 0;
-        out_eval_rc = mtmd_helper_eval_chunks(
-            g_state.mctx,
-            g_state.ctx,
-            chunks,
-            0,
-            0,
-            512,
-            true,
-            &out_past
-        );
-        mtmd_input_chunks_free(chunks);
-        return out_eval_rc == 0;
     };
 
     llama_pos n_past = 0;
@@ -373,18 +409,25 @@ Java_com_padros_miragelens_nativebridge_VisionPsyBridge_nativeDescribeImage(
     size_t n_tokens = 0;
     bool eval_ok = run_eval(n_past, tok_rc, eval_rc, n_tokens);
 
-    // If Vulkan GPU evaluation failed on this device/driver, transparently reload on CPU and retry once
+    // If Vulkan GPU evaluation failed (e.g. VK_ERROR_DEVICE_LOST), reload strictly on CPU and retry once
     if (!eval_ok && g_state.using_gpu && !g_state.model_path.empty() && !g_state.mmproj_path.empty()) {
-        LOGE("Vulkan eval failed (tok_rc=%d, eval_rc=%d, tokens=%zu); falling back to CPU", tok_rc, eval_rc, n_tokens);
+        LOGE("Vulkan eval failed (tok_rc=%d, eval_rc=%d, tokens=%zu); falling back strictly to CPU", tok_rc, eval_rc, n_tokens);
         g_state.unload_locked();
+        static ggml_backend_dev_t cpu_only_devs_fb[2] = { nullptr, nullptr };
         llama_model_params mparams = llama_model_default_params();
+        ggml_backend_dev_t cpu_dev = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_CPU);
+        if (cpu_dev) {
+            cpu_only_devs_fb[0] = cpu_dev;
+            cpu_only_devs_fb[1] = nullptr;
+            mparams.devices = cpu_only_devs_fb;
+        }
         mparams.n_gpu_layers = 0;
         g_state.model = llama_model_load_from_file(g_state.model_path.c_str(), mparams);
         if (g_state.model) {
             llama_context_params cparams = llama_context_default_params();
             cparams.n_ctx = 4096;
-            cparams.n_batch = 1024;
-            cparams.n_ubatch = 512;
+            cparams.n_batch = 512;
+            cparams.n_ubatch = 256;
             cparams.n_threads = g_state.threads;
             cparams.n_threads_batch = g_state.threads;
             g_state.ctx = llama_init_from_model(g_state.model, cparams);
