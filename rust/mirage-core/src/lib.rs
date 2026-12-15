@@ -1,4 +1,5 @@
 pub mod ffi;
+pub mod fusion;
 pub mod lan_server;
 pub mod preprocess;
 pub mod schema;
@@ -14,10 +15,16 @@ use std::time::Instant;
 
 use thiserror::Error;
 
-use crate::preprocess::{
-    decode_and_prepare_rgb, decode_crop_and_prepare_rgb, yuv420_to_rgb_resized, PreparedRgb,
+use crate::fusion::{
+    bbox_area_fraction, dedup_text, nms_merge_objects, project_bbox_from_tile, sahi_2x2_tiles,
 };
-use crate::schema::{normalize_mirage_json, DescribeConfig, InferenceMeta, MirageResult};
+use crate::preprocess::{
+    crop_norm_and_prepare, decode_and_rotate, decode_crop_and_prepare_rgb, prepare_dynamic_image,
+    yuv420_to_rgb_resized, PreparedRgb,
+};
+use crate::schema::{
+    normalize_mirage_json, DescribeConfig, DetectionSummary, InferenceMeta, MirageResult,
+};
 use crate::tracker::ObjectTracker;
 
 /// Default thread count tuned for Samsung Galaxy S25 (Snapdragon 8 Elite: 2 Prime + 6 Perf cores).
@@ -111,17 +118,174 @@ pub fn reset_tracker() {
     guard.tracker.reset();
 }
 
-/// Decodes an encoded image (JPEG/PNG/WebP), resizes for Mirage's 512px canvas,
-/// runs on-device inference, and returns a normalized structured JSON result.
+/// Decodes an encoded image (JPEG/PNG/WebP), optionally enhances contrast/sharpness,
+/// runs Mirage inference, and when enabled performs 2x2 SAHI Deep Scan and/or Auto-Refine.
 pub fn describe_encoded_image(
     encoded: &[u8],
     rotation_degrees: i32,
     config: &DescribeConfig,
 ) -> Result<MirageResult, MirageError> {
     let t0 = Instant::now();
-    let prepared = decode_and_prepare_rgb(encoded, config.max_side, rotation_degrees)?;
+    let decoded = decode_and_rotate(encoded, rotation_degrees)?;
+    let prepared = prepare_dynamic_image(&decoded, config.max_side, config.enhance);
     let preprocess_ms = t0.elapsed().as_millis() as u64;
-    run_prepared(prepared, preprocess_ms, config, false)
+
+    let mut base = run_prepared(prepared, preprocess_ms, config, false)?;
+    let mut total_passes = 1u32;
+
+    // 1. Optional 2x2 overlapping SAHI Deep Scan (1 full frame + 4 quadrants -> NMS merge)
+    if config.deep_scan && (decoded.width() > 640 || decoded.height() > 640) {
+        let mut tile_cfg = config.clone();
+        tile_cfg.form = None;
+        tile_cfg.sections = vec!["objects".to_string(), "text".to_string()];
+
+        let mut all_objects = base.objects.clone();
+        let mut all_text = base.text.clone();
+        let t_sahi = Instant::now();
+
+        for tile in sahi_2x2_tiles() {
+            let tile_prep = crop_norm_and_prepare(
+                &decoded,
+                tile.ymin,
+                tile.xmin,
+                tile.ymax,
+                tile.xmax,
+                0.0,
+                config.max_side,
+                config.enhance,
+            );
+            if let Ok(tile_res) = run_prepared(tile_prep, 0, &tile_cfg, false) {
+                total_passes += 1;
+                for mut obj in tile_res.objects {
+                    if let Some(lb) = obj.bbox {
+                        obj.bbox = Some(project_bbox_from_tile(lb, tile));
+                    }
+                    all_objects.push(obj);
+                }
+                for mut txt in tile_res.text {
+                    if let Some(lb) = txt.bbox {
+                        txt.bbox = Some(project_bbox_from_tile(lb, tile));
+                    }
+                    all_text.push(txt);
+                }
+            }
+        }
+
+        base.objects = nms_merge_objects(all_objects, 0.45);
+        base.text = dedup_text(all_text);
+        base.meta.inference_ms += t_sahi.elapsed().as_millis() as u64;
+        base.meta.total_ms = base.meta.preprocess_ms + base.meta.inference_ms;
+    }
+
+    // 2. Optional Auto-Refine 2nd Pass for borderline (0.18..0.48) or small (<6% area) detections
+    if config.auto_refine && !config.deep_scan && !base.objects.is_empty() {
+        let mut refine_cfg = config.clone();
+        refine_cfg.form = None;
+        refine_cfg.conf = (config.conf * 0.85).clamp(0.10, 0.90);
+        refine_cfg.sections = vec!["objects".to_string(), "text".to_string()];
+
+        let candidates: Vec<usize> = base
+            .objects
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, obj)| {
+                let b = obj.bbox?;
+                let area = bbox_area_fraction(b);
+                let borderline = obj.score >= 0.18 && obj.score <= 0.48;
+                let small = area > 0.002 && area < 0.06;
+                if borderline || small {
+                    Some(idx)
+                } else {
+                    None
+                }
+            })
+            .take(3)
+            .collect();
+
+        if !candidates.is_empty() {
+            let t_ref = Instant::now();
+            let mut extra_text = base.text.clone();
+            let mut drop_indices = Vec::new();
+
+            for idx in candidates {
+                let Some(orig_bbox) = base.objects[idx].bbox else {
+                    continue;
+                };
+                let crop_prep = crop_norm_and_prepare(
+                    &decoded,
+                    (orig_bbox[0] / 1000.0).clamp(0.0, 1.0),
+                    (orig_bbox[1] / 1000.0).clamp(0.0, 1.0),
+                    (orig_bbox[2] / 1000.0).clamp(0.0, 1.0),
+                    (orig_bbox[3] / 1000.0).clamp(0.0, 1.0),
+                    0.15,
+                    config.max_side,
+                    config.enhance,
+                );
+                if let Ok(ref_res) = run_prepared(crop_prep, 0, &refine_cfg, false) {
+                    total_passes += 1;
+                    extra_text.extend(ref_res.text);
+                    if let Some(best) = ref_res.objects.first() {
+                        if best.score > base.objects[idx].score {
+                            base.objects[idx].name = best.name.clone();
+                            base.objects[idx].score = best.score;
+                        } else if base.objects[idx].score < 0.30 && best.score < 0.25 {
+                            drop_indices.push(idx);
+                        }
+                    } else if base.objects[idx].score < 0.28 {
+                        drop_indices.push(idx);
+                    }
+                }
+            }
+
+            if !drop_indices.is_empty() {
+                let mut i = 0usize;
+                base.objects.retain(|_| {
+                    let keep = !drop_indices.contains(&i);
+                    i += 1;
+                    keep
+                });
+            }
+            base.text = dedup_text(extra_text);
+            base.meta.inference_ms += t_ref.elapsed().as_millis() as u64;
+            base.meta.total_ms = base.meta.preprocess_ms + base.meta.inference_ms;
+        }
+    }
+
+    // Recompute summary & object_count after multi-pass fusion/refinement
+    base.meta.passes = total_passes;
+    recompute_summary(&mut base);
+
+    if lan_server::is_running() {
+        if let Ok(serialized) = serde_json::to_string(&base) {
+            lan_server::publish_latest(&serialized);
+        }
+    }
+
+    Ok(base)
+}
+
+fn recompute_summary(res: &mut MirageResult) {
+    res.objects.sort_by(|a, b| {
+        b.score
+            .partial_cmp(&a.score)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    let mut label_counts = std::collections::BTreeMap::new();
+    let mut unique_labels = Vec::new();
+    for obj in &res.objects {
+        let entry = label_counts.entry(obj.name.clone()).or_insert(0);
+        if *entry == 0 {
+            unique_labels.push(obj.name.clone());
+        }
+        *entry += 1;
+    }
+    res.object_count = res.objects.len();
+    res.summary = DetectionSummary {
+        top_object: res.objects.first().map(|o| o.name.clone()),
+        unique_labels,
+        label_counts,
+        has_text: !res.text.is_empty(),
+    };
 }
 
 /// 2-Pass Detail Scan: crops the selected normalized `[ymin, xmin, ymax, xmax]` (0..1000) region
@@ -205,6 +369,8 @@ fn run_prepared(
         source_width: prepared.source_width,
         source_height: prepared.source_height,
         threads: guard.threads,
+        sharpness: prepared.sharpness,
+        passes: 1,
     };
 
     let mut result = normalize_mirage_json(&raw_json, config.conf, meta, config.include_raw)?;
@@ -222,6 +388,7 @@ fn run_prepared(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::preprocess::decode_and_prepare_rgb;
     use image::{ImageBuffer, Rgb};
     use std::io::Cursor;
 
@@ -285,6 +452,8 @@ mod tests {
             source_width: 4000,
             source_height: 3000,
             threads: 6,
+            sharpness: 42.5,
+            passes: 1,
         };
 
         let result = normalize_mirage_json(raw, 0.25, meta, false).unwrap();
@@ -368,5 +537,59 @@ mod tests {
         .unwrap();
         assert!(cropped.source_width > 200 && cropped.source_width < 300);
         assert_eq!(cropped.width, cropped.source_width);
+    }
+
+    #[test]
+    fn test_sahi_tile_projection_and_nms_merge() {
+        use crate::fusion::{dedup_text, nms_merge_objects, project_bbox_from_tile, sahi_2x2_tiles};
+        use crate::schema::{DetectedObject, DetectedText};
+
+        let tiles = sahi_2x2_tiles();
+        // Bottom-right tile: [0.43..1.0, 0.43..1.0]; local [0, 0, 500, 500] -> ~[430, 430, 715, 715]
+        let proj = project_bbox_from_tile([0.0, 0.0, 500.0, 500.0], tiles[3]);
+        assert!((proj[0] - 430.0).abs() < 1.0);
+        assert!((proj[2] - 715.0).abs() < 1.0);
+
+        let merged = nms_merge_objects(
+            vec![
+                DetectedObject {
+                    track_id: None,
+                    name: "keys".into(),
+                    score: 0.70,
+                    bbox: Some([430.0, 430.0, 600.0, 600.0]),
+                },
+                DetectedObject {
+                    track_id: None,
+                    name: "keys".into(),
+                    score: 0.80,
+                    bbox: Some([435.0, 435.0, 605.0, 605.0]),
+                },
+                DetectedObject {
+                    track_id: None,
+                    name: "coin".into(),
+                    score: 0.65,
+                    bbox: Some([100.0, 100.0, 180.0, 180.0]),
+                },
+            ],
+            0.45,
+        );
+        assert_eq!(merged.len(), 2);
+        assert_eq!(merged[0].name, "keys");
+        assert!(merged[0].score > 0.80);
+
+        let texts = dedup_text(vec![
+            DetectedText { line: "SAMSUNG".into(), confidence: Some(0.8), bbox: None },
+            DetectedText { line: "samsung ".into(), confidence: Some(0.95), bbox: None },
+        ]);
+        assert_eq!(texts.len(), 1);
+        assert_eq!(texts[0].confidence, Some(0.95));
+    }
+
+    #[test]
+    fn test_auto_enhance_lifts_dark_image() {
+        use crate::preprocess::auto_enhance_rgb;
+        let mut dark = vec![30u8; 32 * 32 * 3];
+        auto_enhance_rgb(&mut dark, 32, 32);
+        assert!(dark[0] > 30);
     }
 }

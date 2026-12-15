@@ -24,9 +24,22 @@ pub struct DescribeConfig {
     /// Max side length for Mirage encoder (512 is native canvas).
     #[serde(default = "default_max_side")]
     pub max_side: u32,
+    /// Apply gentle low-light contrast lift + unsharp sharpening before inference.
+    #[serde(default = "default_true")]
+    pub enhance: bool,
+    /// Run 2x2 overlapping SAHI tile scan + NMS fusion for small objects & fine OCR.
+    #[serde(default)]
+    pub deep_scan: bool,
+    /// Automatically re-crop & verify borderline or small detections from full-res source.
+    #[serde(default = "default_true")]
+    pub auto_refine: bool,
     /// Whether to include raw Mirage response under `raw_mirage`.
     #[serde(default)]
     pub include_raw: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 fn default_conf() -> f32 {
@@ -55,6 +68,9 @@ impl Default for DescribeConfig {
             keywords: None,
             form: None,
             max_side: default_max_side(),
+            enhance: true,
+            deep_scan: false,
+            auto_refine: true,
             include_raw: false,
         }
     }
@@ -125,6 +141,8 @@ pub struct InferenceMeta {
     pub source_width: u32,
     pub source_height: u32,
     pub threads: i32,
+    pub sharpness: f32,
+    pub passes: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

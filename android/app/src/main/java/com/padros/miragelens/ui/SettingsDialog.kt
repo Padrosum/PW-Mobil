@@ -65,6 +65,9 @@ data class WatcherSettings(
     val threads: Int = 6,
     val includeText: Boolean = true,
     val includeRelations: Boolean = true,
+    val enhance: Boolean = true,
+    val autoRefine: Boolean = true,
+    val deepScan: Boolean = false,
     val language: String = "",
     val keywords: String = "",
     val formPreset: FormPreset = FormPreset.NONE,
@@ -249,6 +252,51 @@ fun SettingsSheet(
                         CleanSwitch(
                             checked = settings.includeRelations,
                             onCheckedChange = { onUpdate(settings.copy(includeRelations = it)) }
+                        )
+                    }
+                    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Görüntü İyileştirme", color = InkPrimary, fontSize = 13.sp)
+                            Text("CatmullRom + keskinleştirme + düşük ışık", color = InkSecondary, fontSize = 11.sp)
+                        }
+                        CleanSwitch(
+                            checked = settings.enhance,
+                            onCheckedChange = { onUpdate(settings.copy(enhance = it)) }
+                        )
+                    }
+                    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Auto-Refine (2. Geçiş)", color = InkPrimary, fontSize = 13.sp)
+                            Text("Belirsiz ve küçük kutuları kırpıp doğrula", color = InkSecondary, fontSize = 11.sp)
+                        }
+                        CleanSwitch(
+                            checked = settings.autoRefine,
+                            onCheckedChange = { onUpdate(settings.copy(autoRefine = it)) }
+                        )
+                    }
+                    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Derin Tarama (2×2 SAHI)", color = InkPrimary, fontSize = 13.sp)
+                            Text("4 kadran + NMS birleştirme (~0.5 sn)", color = InkSecondary, fontSize = 11.sp)
+                        }
+                        CleanSwitch(
+                            checked = settings.deepScan,
+                            onCheckedChange = { onUpdate(settings.copy(deepScan = it)) }
                         )
                     }
                 }

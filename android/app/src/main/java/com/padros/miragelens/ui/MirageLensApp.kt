@@ -256,7 +256,10 @@ fun MirageLensApp(
                 includeRelations = settings.includeRelations,
                 language = settings.language.ifBlank { null },
                 keywords = settings.keywords.ifBlank { null },
-                formSchemaJson = settings.activeFormSchema()
+                formSchemaJson = settings.activeFormSchema(),
+                enhance = settings.enhance,
+                deepScan = settings.deepScan,
+                autoRefine = settings.autoRefine
             )
             val rawJson = withContext(Dispatchers.IO) {
                 MirageBridge.nativeDescribeImage(bytes, rotationDegrees, configJson)

@@ -57,7 +57,10 @@ class ModelRepository(private val context: Context) {
         includeRelations: Boolean = true,
         language: String? = null,
         keywords: String? = null,
-        formSchemaJson: String? = null
+        formSchemaJson: String? = null,
+        enhance: Boolean = true,
+        deepScan: Boolean = false,
+        autoRefine: Boolean = true
     ): String {
         val sections = JSONArray().apply {
             put("scene")
@@ -69,6 +72,9 @@ class ModelRepository(private val context: Context) {
             put("conf", confidenceThreshold.toDouble())
             put("sections", sections)
             put("max_side", 512)
+            put("enhance", enhance)
+            put("deep_scan", deepScan)
+            put("auto_refine", autoRefine)
             if (!language.isNullOrBlank()) {
                 put("language", language.trim())
             }
