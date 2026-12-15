@@ -21,6 +21,9 @@
   </a>
   <img src="https://img.shields.io/badge/Çekirdek-Rust%20%2B%20llama.cpp-orange?style=flat-square&logo=rust" alt="Rust + llama.cpp" />
   <img src="https://img.shields.io/badge/Android-API%2035%20%7C%20arm64--v8a%20%7C%2016KB-38BDF8?style=flat-square&logo=android" alt="Android 15" />
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-MIT-blue?style=flat-square" alt="MIT Lisansı" />
+  </a>
   <a href="https://buymeacoffee.com/padrosum">
     <img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-padrosum-FFDD00?style=flat-square&logo=buy-me-a-coffee&logoColor=black" alt="Buy Me a Coffee" />
   </a>
@@ -253,6 +256,14 @@ gradle :app:assembleRelease --no-daemon
   Evet — ARMv8.2+ `dotprod`/`i8mm` destekleyen tüm `arm64-v8a` Android 10+ (API 29+) cihazlarda çalışır.
 - **İndirilen modeller ve tarama geçmişi nerede tutulur?**
   Uygulamanın kendi özel depolama alanında (`filesDir/gguf_models/` ve `filesDir/scan_history.json`). Uygulama içinden tek tıkla silebilir veya temizleyebilirsin.
+
+---
+
+## Lisans
+
+Bu depodaki Padros' Watcher kaynak kodu [MIT](LICENSE) lisanslıdır. Telif: Copyright (c) 2026 Adrian Padros.
+
+Derleme sırasında çekilen bağımlılıklar kendi lisanslarında kalır: llama.cpp (MIT), Vulkan-Headers (Apache-2.0 OR MIT), Cactus Compute çalışma zamanı ve Mirage ağırlıkları (Cactus Compute'un kendi koşulları). Uygulama içinden indirilen GGUF modelleri bu deponun parçası değildir; her model kendi lisansına tabidir.
 
 ---
 

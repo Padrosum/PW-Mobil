@@ -2,6 +2,7 @@
 name = "mirage-core"
 version = "0.1.0"
 edition = "2021"
+license = "MIT"
 description = "Rust core & JNI bridge for Cactus Compute Mirage on-device vision model (optimized for Galaxy S25)"
 
 [lib]

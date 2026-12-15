@@ -21,6 +21,9 @@
   </a>
   <img src="https://img.shields.io/badge/Core-Rust%20%2B%20llama.cpp-orange?style=flat-square&logo=rust" alt="Rust + llama.cpp" />
   <img src="https://img.shields.io/badge/Android-API%2035%20%7C%20arm64--v8a%20%7C%2016KB-38BDF8?style=flat-square&logo=android" alt="Android 15" />
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-MIT-blue?style=flat-square" alt="MIT License" />
+  </a>
   <a href="https://buymeacoffee.com/padrosum">
     <img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-padrosum-FFDD00?style=flat-square&logo=buy-me-a-coffee&logoColor=black" alt="Buy Me a Coffee" />
   </a>
@@ -254,6 +257,14 @@ gradle :app:assembleRelease --no-daemon
   Yes — any `arm64-v8a` Android 10+ (API 29+) phone with ARMv8.2+ `dotprod`/`i8mm` support (most modern Snapdragon/Dimensity/Exynos flagships).
 - **Where are downloaded models and scan history stored?**
   Inside app-private internal storage (`filesDir/gguf_models/` and `filesDir/scan_history.json`). You can delete any downloaded model or clear history directly from the app.
+
+---
+
+## License
+
+Padros' Watcher source in this repository is [MIT](LICENSE), Copyright (c) 2026 Adrian Padros.
+
+Build-time dependencies keep their own licenses: llama.cpp (MIT), Vulkan-Headers (Apache-2.0 OR MIT), and the Cactus Compute runtime plus Mirage weights (Cactus Compute's terms). In-app GGUF models are not part of this repo and follow each model's license.
 
 ---
 
