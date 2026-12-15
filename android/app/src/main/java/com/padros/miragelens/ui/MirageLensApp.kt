@@ -310,8 +310,12 @@ fun MirageLensApp(
                                 append(" Write the scene description in Turkish.")
                             }
                         }
-                        val vlmBytes = bitmap?.let { encodeScaledJpeg(it, maxEdge = 768, quality = 88) } ?: bytes
-                        val vlmJson = VisionPsyBridge.nativeDescribeImage(vlmBytes, extraPrompt, 320)
+                        val vlmBytes = bitmap?.let { encodeScaledJpeg(it, maxEdge = 512, quality = 88) } ?: bytes
+                        val vlmJson = try {
+                            VisionPsyBridge.nativeDescribeImage(vlmBytes, extraPrompt, 320)
+                        } catch (t: Throwable) {
+                            """{"error":"VLM çalıştırma hatası: ${t.message ?: t.javaClass.simpleName}"}"""
+                        }
                         if (settings.hybridBbox && !vlmJson.contains("\"error\"")) {
                             val mirageJson = MirageBridge.nativeDescribeImage(bytes, rotationDegrees, configJson)
                             com.padros.miragelens.data.HybridJsonMerger.merge(

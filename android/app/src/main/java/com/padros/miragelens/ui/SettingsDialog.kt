@@ -64,7 +64,7 @@ import com.padros.miragelens.ui.theme.VoidBlack
 
 data class WatcherSettings(
     val activeBackend: VisionBackend = VisionBackend.MIRAGE,
-    val useVulkanGpu: Boolean = true,
+    val useVulkanGpu: Boolean = false,
     val hybridBbox: Boolean = true,
     val confidenceThreshold: Float = 0.25f,
     val threads: Int = 6,
@@ -403,8 +403,8 @@ fun SettingsSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Vulkan GPU (Adreno 830)", color = InkPrimary, fontSize = 13.sp)
-                            Text("GGUF modellerinde GPU hızlandırma + CPU yedek", color = InkSecondary, fontSize = 11.sp)
+                            Text("Vulkan GPU (Deneysel)", color = InkPrimary, fontSize = 13.sp)
+                            Text("Kapalı: kararlı S25 CPU · Açık: Adreno Vulkan", color = InkSecondary, fontSize = 11.sp)
                         }
                         CleanSwitch(
                             checked = settings.useVulkanGpu,

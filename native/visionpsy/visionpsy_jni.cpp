@@ -7,7 +7,9 @@
 
 #include <chrono>
 #include <cstring>
+#include <functional>
 #include <mutex>
+#include <pthread.h>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -118,6 +120,40 @@ std::string extract_json_object(const std::string & raw) {
     return "";
 }
 
+// Runs heavy llama.cpp / shaderc / mtmd work on a dedicated 8 MB stack pthread
+// to avoid Android's 1 MB Dispatchers.IO JVM worker thread stack overflow.
+std::string run_on_large_stack(std::function<std::string()> fn) {
+    struct Task {
+        std::function<std::string()> fn;
+        std::string result;
+    } task{ std::move(fn), "" };
+
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setstacksize(&attr, 8 * 1024 * 1024);
+
+    pthread_t th;
+    auto entry = [](void * arg) -> void * {
+        auto * t = static_cast<Task *>(arg);
+        try {
+            t->result = t->fn();
+        } catch (const std::exception & e) {
+            t->result = make_error_json(std::string("Native istisna: ") + e.what());
+        } catch (...) {
+            t->result = make_error_json("Bilinmeyen native istisna");
+        }
+        return nullptr;
+    };
+
+    if (pthread_create(&th, &attr, entry, &task) == 0) {
+        pthread_join(th, nullptr);
+        pthread_attr_destroy(&attr);
+        return task.result;
+    }
+    pthread_attr_destroy(&attr);
+    return task.fn();
+}
+
 } // namespace
 
 extern "C" {
@@ -132,13 +168,14 @@ Java_com_padros_miragelens_nativebridge_VisionPsyBridge_nativeInit(
     jint threads,
     jboolean jUseGpu
 ) {
-    std::lock_guard<std::mutex> lock(g_state.mtx);
-
     const std::string model_path = jstring_to_std(env, jModelPath);
     const std::string mmproj_path = jstring_to_std(env, jMmprojPath);
     const std::string model_name = jstring_to_std(env, jModelName);
     const int n_threads = (threads < 1) ? 4 : (threads > 8 ? 8 : threads);
     const bool want_gpu = (jUseGpu == JNI_TRUE);
+
+    std::string out = run_on_large_stack([&]() -> std::string {
+    std::lock_guard<std::mutex> lock(g_state.mtx);
 
     g_state.unload_locked();
 
@@ -193,7 +230,7 @@ Java_com_padros_miragelens_nativebridge_VisionPsyBridge_nativeInit(
     }
     if (!err.empty()) {
         LOGE("Failed to load model: %s", err.c_str());
-        return env->NewStringUTF(make_error_json(err).c_str());
+        return make_error_json(err);
     }
 
     g_state.threads = n_threads;
@@ -203,10 +240,11 @@ Java_com_padros_miragelens_nativebridge_VisionPsyBridge_nativeInit(
     g_state.using_gpu = active_gpu;
     LOGI("Loaded %s successfully (%d threads, gpu=%d)", g_state.model_name.c_str(), n_threads, active_gpu ? 1 : 0);
 
-    std::string ok = "{\"ok\":true,\"model\":\"" + json_escape(g_state.model_name) +
-                     "\",\"threads\":" + std::to_string(n_threads) +
-                     ",\"gpu\":" + std::string(active_gpu ? "true" : "false") + "}";
-    return env->NewStringUTF(ok.c_str());
+    return "{\"ok\":true,\"model\":\"" + json_escape(g_state.model_name) +
+           "\",\"threads\":" + std::to_string(n_threads) +
+           ",\"gpu\":" + std::string(active_gpu ? "true" : "false") + "}";
+    });
+    return env->NewStringUTF(out.c_str());
 }
 
 JNIEXPORT void JNICALL
@@ -235,22 +273,23 @@ Java_com_padros_miragelens_nativebridge_VisionPsyBridge_nativeDescribeImage(
     jstring jUserPrompt,
     jint maxTokens
 ) {
-    std::lock_guard<std::mutex> lock(g_state.mtx);
-
-    if (!g_state.model || !g_state.ctx || !g_state.mctx) {
-        return env->NewStringUTF(make_error_json("VisionPsy2 modeli yüklü değil").c_str());
-    }
-
-    const auto t0 = std::chrono::steady_clock::now();
-
     const jsize len = env->GetArrayLength(jImageBytes);
     if (len <= 0) {
         return env->NewStringUTF(make_error_json("Boş görüntü verisi").c_str());
     }
     std::vector<unsigned char> img_buf(static_cast<size_t>(len));
     env->GetByteArrayRegion(jImageBytes, 0, len, reinterpret_cast<jbyte *>(img_buf.data()));
-
     const std::string extra_prompt = jstring_to_std(env, jUserPrompt);
+
+    std::string result_json = run_on_large_stack([&]() -> std::string {
+    std::lock_guard<std::mutex> lock(g_state.mtx);
+
+    if (!g_state.model || !g_state.ctx || !g_state.mctx) {
+        return make_error_json("VisionPsy2 modeli yüklü değil");
+    }
+
+    const auto t0 = std::chrono::steady_clock::now();
+
     const char * marker = mtmd_default_marker();
     const bool is_smolvlm = (g_state.model_name.find("SmolVLM") != std::string::npos) ||
                             (g_state.model_name.find("smolvlm") != std::string::npos);
@@ -365,15 +404,15 @@ Java_com_padros_miragelens_nativebridge_VisionPsyBridge_nativeDescribeImage(
 
     if (!eval_ok) {
         if (tok_rc == -99) {
-            return env->NewStringUTF(make_error_json("Görüntü mtmd tarafından çözülemedi").c_str());
+            return make_error_json("Görüntü mtmd tarafından çözülemedi");
         }
         if (tok_rc != 0) {
-            return env->NewStringUTF(make_error_json("mtmd_tokenize başarısız oldu (kod=" + std::to_string(tok_rc) + ")").c_str());
+            return make_error_json("mtmd_tokenize başarısız oldu (kod=" + std::to_string(tok_rc) + ")");
         }
-        return env->NewStringUTF(make_error_json(
+        return make_error_json(
             "Görüntü/metin değerlendirmesi başarısız (rc=" + std::to_string(eval_rc) +
             ", tokens=" + std::to_string(n_tokens) + ", gpu=" + std::string(g_state.using_gpu ? "1" : "0") + ")"
-        ).c_str());
+        );
     }
 
     const llama_vocab * vocab = llama_model_get_vocab(g_state.model);
@@ -443,7 +482,9 @@ Java_com_padros_miragelens_nativebridge_VisionPsyBridge_nativeDescribeImage(
                      std::to_string(g_state.threads) + ",\"passes\":1}}";
     }
 
-    return env->NewStringUTF(final_json.c_str());
+    return final_json;
+    });
+    return env->NewStringUTF(result_json.c_str());
 }
 
 } // extern "C"
