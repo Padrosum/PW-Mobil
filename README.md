@@ -49,6 +49,7 @@ Switch models anytime under **Settings → Vision Modeli**:
 | **[LiquidAI/LFM2.5-VL-450M](https://huggingface.co/LiquidAI/LFM2.5-VL-450M-GGUF)** | In-app download (`Q4_K_M` + `mmproj`) | ~317 MB | ~1–2 s | Ultra-fast hybrid conv+attention VLM ideal for block-by-block captioning & OCR |
 | **[qvac/VisionPsy2-490M](https://huggingface.co/qvac/VisionPsy2-490M-GGUF)** | In-app download (`Q4_K_M` + `mmproj`) | ~341 MB | ~2–3 s | Fast sub-1 GB RAM VLM reasoning via native `llama.cpp` (`libmtmd`) |
 | **[qvac/VisionPsy2-850M](https://huggingface.co/qvac/VisionPsy2-850M-GGUF)** | In-app download (`Q4_K_M` + `mmproj`) | ~550 MB | ~3–4 s | Richer scene & object understanding via native `llama.cpp` (`libmtmd`) |
+| **[openbmb/MiniCPM-OCR-1.0](https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf)** | In-app download (`Q4_K_M` + `mmproj`) | ~1.36 GB | ~3–5 s | Specialized document parsing, tables, formulas & high-accuracy OCR |
 
 > **Tip:** Enable **Hibrit Tarama (Mirage Kutu + VLM)** and **Vulkan GPU (Adreno 830)** in Settings to combine Mirage's ~90 ms bounding boxes with GPU-accelerated VisionPsy2 scene & OCR reasoning in one unified JSON output. **Live Scan** always stays on Cactus Mirage for continuous speed.
 

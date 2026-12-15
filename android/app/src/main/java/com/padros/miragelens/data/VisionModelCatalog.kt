@@ -57,6 +57,16 @@ enum class VisionBackend(
         ggufFileName = "VisionPsy2-850M-q4_k_m-imat.gguf",
         mmprojUrl = "https://huggingface.co/qvac/VisionPsy2-850M-GGUF/resolve/main/mmproj-VisionPsy2-850M-q8.gguf",
         mmprojFileName = "mmproj-VisionPsy2-850M-q8.gguf"
+    ),
+    MINICPM_OCR_1_0(
+        id = "minicpm_ocr_1_0",
+        displayName = "MiniCPM-OCR-1.0",
+        subtitle = "OpenBMB GGUF Q4_K_M · ~1.36 GB · Belge & OCR Uzmanı",
+        approxSizeMb = 1364,
+        ggufUrl = "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/resolve/main/MiniCPM-OCR-1_0-Q4_K_M.gguf",
+        ggufFileName = "MiniCPM-OCR-1_0-Q4_K_M.gguf",
+        mmprojUrl = "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/resolve/main/mmproj-model-f16-4x.gguf",
+        mmprojFileName = "mmproj-MiniCPM-OCR-1_0-f16-4x.gguf"
     );
 
     val isBundled: Boolean get() = this == MIRAGE
@@ -144,7 +154,7 @@ class GgufModelManager(private val context: Context) {
                 connectTimeout = 20_000
                 readTimeout = 30_000
                 instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "PadrosWatcher/1.1.0")
+                setRequestProperty("User-Agent", "PadrosWatcher/1.2.0")
             }
             val code = conn.responseCode
             if (code in 300..399) {

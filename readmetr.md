@@ -49,6 +49,7 @@ Modeller arasında **Ayarlar → Vision Modeli** bölümünden tek tıkla geçi�
 | **[LiquidAI/LFM2.5-VL-450M](https://huggingface.co/LiquidAI/LFM2.5-VL-450M-GGUF)** | Uygulama içi indirme (`Q4_K_M` + `mmproj`) | ~317 MB | ~1–2 sn | Çok hızlı hibrit VLM; blok bazlı açıklama ve OCR için ideal (`llama.cpp` / `libmtmd`) |
 | **[qvac/VisionPsy2-490M](https://huggingface.co/qvac/VisionPsy2-490M-GGUF)** | Uygulama içi indirme (`Q4_K_M` + `mmproj`) | ~341 MB | ~2–3 sn | 1 GB altı RAM ile hızlı VLM sahne ve eşya analizi (`llama.cpp` / `libmtmd`) |
 | **[qvac/VisionPsy2-850M](https://huggingface.co/qvac/VisionPsy2-850M-GGUF)** | Uygulama içi indirme (`Q4_K_M` + `mmproj`) | ~550 MB | ~3–4 sn | Daha yüksek kaliteli sahne ve eşya tanımlama (`llama.cpp` / `libmtmd`) |
+| **[openbmb/MiniCPM-OCR-1.0](https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf)** | Uygulama içi indirme (`Q4_K_M` + `mmproj`) | ~1.36 GB | ~3–5 sn | Belge ayrıştırma, tablo, formül ve yüksek doğruluklu OCR uzmanı |
 
 > **İpucu:** Ayarlar'dan **Hibrit Tarama (Mirage Kutu + VLM)** ve **Vulkan GPU (Adreno 830)** seçenekleri açıkken, Mirage ~90 ms'de nesne kutularını (`bbox`) çıkarır; seçili VisionPsy2 modeli ise Vulkan GPU üzerinde sahne, OCR ve ilişkileri derinleştirip tek JSON'da birleştirir. **Canlı Tarama** hız ve ısı dengesi için otomatik olarak Cactus Mirage ile devam eder.
 

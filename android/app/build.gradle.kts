@@ -12,8 +12,8 @@ android {
         applicationId = "com.padros.miragelens"
         minSdk = 29
         targetSdk = 35
-        versionCode = 17
-        versionName = "1.1.0-s25"
+        versionCode = 18
+        versionName = "1.2.0-s25"
 
         // Samsung Galaxy S25 (Snapdragon 8 Elite): pure arm64-v8a
         ndk {
