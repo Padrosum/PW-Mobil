@@ -12,8 +12,8 @@ android {
         applicationId = "com.padros.visora"
         minSdk = 29
         targetSdk = 35
-        versionCode = 18
-        versionName = "1.2.0-s25"
+        versionCode = 19
+        versionName = "1.3.0-s25"
 
         // Samsung Galaxy S25 (Snapdragon 8 Elite): pure arm64-v8a
         ndk {
