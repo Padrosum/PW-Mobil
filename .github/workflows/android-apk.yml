@@ -1,4 +1,4 @@
-name: Build Padros' Watcher APK (Galaxy S25 arm64-v8a)
+name: Build VISORA APK (Galaxy S25 arm64-v8a)
 
 on:
   push:
@@ -96,12 +96,12 @@ jobs:
 
       - name: Rename APK for S25
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk padros-watcher-s25-arm64.apk
-          ls -lh padros-watcher-s25-arm64.apk
+          cp android/app/build/outputs/apk/release/app-release.apk visora-s25-arm64.apk
+          ls -lh visora-s25-arm64.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: padros-watcher-s25-arm64
-          path: padros-watcher-s25-arm64.apk
+          name: visora-s25-arm64
+          path: visora-s25-arm64.apk
           if-no-files-found: error

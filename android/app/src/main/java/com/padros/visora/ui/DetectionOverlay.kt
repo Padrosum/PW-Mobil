@@ -1,4 +1,4 @@
-package com.padros.miragelens.ui
+package com.padros.visora.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -17,10 +17,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.padros.miragelens.model.DetectedObjectUi
-import com.padros.miragelens.ui.theme.InkPrimary
-import com.padros.miragelens.ui.theme.SignalOrange
-import com.padros.miragelens.ui.theme.VoidBlack
+import com.padros.visora.model.DetectedObjectUi
+import com.padros.visora.ui.theme.InkPrimary
+import com.padros.visora.ui.theme.SignalOrange
+import com.padros.visora.ui.theme.VoidBlack
 
 /**
  * Optical reticle & technical bounding-box overlay (no rainbow neon, sharp corner ticks).

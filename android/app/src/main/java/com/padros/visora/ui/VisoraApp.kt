@@ -1,4 +1,4 @@
-package com.padros.miragelens.ui
+package com.padros.visora.ui
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -82,29 +82,29 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.padros.miragelens.camera.ImageHelpers
-import com.padros.miragelens.data.DownloadProgress
-import com.padros.miragelens.data.GgufModelManager
-import com.padros.miragelens.data.ModelRepository
-import com.padros.miragelens.data.NetworkHelpers
-import com.padros.miragelens.data.ScanHistoryEntry
-import com.padros.miragelens.data.ScanHistoryStore
-import com.padros.miragelens.data.VisionBackend
-import com.padros.miragelens.model.DetectedObjectUi
-import com.padros.miragelens.model.MirageJsonParser
-import com.padros.miragelens.model.MirageScanResult
-import com.padros.miragelens.nativebridge.MirageBridge
-import com.padros.miragelens.nativebridge.VisionPsyBridge
-import com.padros.miragelens.ui.components.CleanActionButton
-import com.padros.miragelens.ui.components.GlassIconButton
-import com.padros.miragelens.ui.components.darkGlassStyle
-import com.padros.miragelens.ui.theme.AlertRed
-import com.padros.miragelens.ui.theme.InkMuted
-import com.padros.miragelens.ui.theme.InkPrimary
-import com.padros.miragelens.ui.theme.InkSecondary
-import com.padros.miragelens.ui.theme.SignalOrange
-import com.padros.miragelens.ui.theme.TelemetryGreen
-import com.padros.miragelens.ui.theme.VoidBlack
+import com.padros.visora.camera.ImageHelpers
+import com.padros.visora.data.DownloadProgress
+import com.padros.visora.data.GgufModelManager
+import com.padros.visora.data.ModelRepository
+import com.padros.visora.data.NetworkHelpers
+import com.padros.visora.data.ScanHistoryEntry
+import com.padros.visora.data.ScanHistoryStore
+import com.padros.visora.data.VisionBackend
+import com.padros.visora.model.DetectedObjectUi
+import com.padros.visora.model.MirageJsonParser
+import com.padros.visora.model.MirageScanResult
+import com.padros.visora.nativebridge.MirageBridge
+import com.padros.visora.nativebridge.VisionPsyBridge
+import com.padros.visora.ui.components.CleanActionButton
+import com.padros.visora.ui.components.GlassIconButton
+import com.padros.visora.ui.components.darkGlassStyle
+import com.padros.visora.ui.theme.AlertRed
+import com.padros.visora.ui.theme.InkMuted
+import com.padros.visora.ui.theme.InkPrimary
+import com.padros.visora.ui.theme.InkSecondary
+import com.padros.visora.ui.theme.SignalOrange
+import com.padros.visora.ui.theme.TelemetryGreen
+import com.padros.visora.ui.theme.VoidBlack
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
@@ -121,7 +121,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 @Composable
-fun MirageLensApp(
+fun VisoraApp(
     hasCameraPermission: Boolean,
     incomingSharedUri: Uri?,
     onConsumeSharedUri: () -> Unit,
@@ -133,7 +133,7 @@ fun MirageLensApp(
     val repo = remember { ModelRepository(context) }
     val historyStore = remember { ScanHistoryStore(context) }
     val ggufManager = remember { GgufModelManager(context) }
-    val settingsStore = remember { com.padros.miragelens.data.SettingsStore(context) }
+    val settingsStore = remember { com.padros.visora.data.SettingsStore(context) }
     val hazeState = remember { HazeState() }
 
     var installedBackends by remember {
@@ -341,7 +341,7 @@ fun MirageLensApp(
                                     maxBlocks = 4
                                 )
                             } else null
-                            com.padros.miragelens.data.HybridJsonMerger.merge(
+                            com.padros.visora.data.HybridJsonMerger.merge(
                                 mirageJson = mirageJson,
                                 vlmJson = vlmJson,
                                 vlmName = backend.displayName,
@@ -475,7 +475,7 @@ fun MirageLensApp(
                     pendingExportText = lines.joinToString("\n") + "\n"
                     val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
                     Toast.makeText(context, "${lines.size} fotoğraf tarandı", Toast.LENGTH_SHORT).show()
-                    exportLauncher.launch("padros-watcher-batch-$stamp.jsonl")
+                    exportLauncher.launch("visora-batch-$stamp.jsonl")
                 }
             }
         }
@@ -647,13 +647,13 @@ fun MirageLensApp(
                         text = when {
                             modelError != null -> "Hata"
                             !modelReady -> "Yükleniyor..."
-                            lanRunning -> "Watcher · LAN"
+                            lanRunning -> "VISORA · LAN"
                             isLiveMode -> "Canlı · 4T"
                             settings.activeBackend == VisionBackend.LFM25_VL_450M -> "LFM2.5 450M"
                             settings.activeBackend == VisionBackend.VISIONPSY2_490M -> "Psy2 490M"
                             settings.activeBackend == VisionBackend.VISIONPSY2_850M -> "Psy2 850M"
                             settings.activeBackend == VisionBackend.MINICPM_OCR_1_0 -> "MiniCPM OCR"
-                            else -> "Watcher · ${settings.threads}T"
+                            else -> "VISORA · ${settings.threads}T"
                         },
                         color = InkPrimary,
                         fontSize = 12.sp,
@@ -933,7 +933,7 @@ fun MirageLensApp(
             onExportJson = { json ->
                 pendingExportText = json
                 val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-                exportLauncher.launch("padros-watcher-$stamp.json")
+                exportLauncher.launch("visora-$stamp.json")
             },
             onSelectHistory = { entry ->
                 staticBitmap = null

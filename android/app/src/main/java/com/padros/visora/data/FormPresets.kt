@@ -1,4 +1,4 @@
-package com.padros.miragelens.data
+package com.padros.visora.data
 
 import java.net.Inet4Address
 import java.net.NetworkInterface

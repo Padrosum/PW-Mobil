@@ -49,7 +49,7 @@ fn parse_config(env: &mut JNIEnv, config_json: JString) -> DescribeConfig {
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_padros_miragelens_nativebridge_MirageBridge_nativeInitModel(
+pub extern "system" fn Java_com_padros_visora_nativebridge_MirageBridge_nativeInitModel(
     mut env: JNIEnv,
     _class: JClass,
     model_path: JString,
@@ -76,7 +76,7 @@ pub extern "system" fn Java_com_padros_miragelens_nativebridge_MirageBridge_nati
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_padros_miragelens_nativebridge_MirageBridge_nativeSetThreads(
+pub extern "system" fn Java_com_padros_visora_nativebridge_MirageBridge_nativeSetThreads(
     _env: JNIEnv,
     _class: JClass,
     threads: jint,
@@ -85,7 +85,7 @@ pub extern "system" fn Java_com_padros_miragelens_nativebridge_MirageBridge_nati
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_padros_miragelens_nativebridge_MirageBridge_nativeIsLoaded(
+pub extern "system" fn Java_com_padros_visora_nativebridge_MirageBridge_nativeIsLoaded(
     _env: JNIEnv,
     _class: JClass,
 ) -> jboolean {
@@ -97,7 +97,7 @@ pub extern "system" fn Java_com_padros_miragelens_nativebridge_MirageBridge_nati
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_padros_miragelens_nativebridge_MirageBridge_nativeReset(
+pub extern "system" fn Java_com_padros_visora_nativebridge_MirageBridge_nativeReset(
     _env: JNIEnv,
     _class: JClass,
 ) {
@@ -105,7 +105,7 @@ pub extern "system" fn Java_com_padros_miragelens_nativebridge_MirageBridge_nati
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_padros_miragelens_nativebridge_MirageBridge_nativeResetTracker(
+pub extern "system" fn Java_com_padros_visora_nativebridge_MirageBridge_nativeResetTracker(
     _env: JNIEnv,
     _class: JClass,
 ) {
@@ -113,7 +113,7 @@ pub extern "system" fn Java_com_padros_miragelens_nativebridge_MirageBridge_nati
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_padros_miragelens_nativebridge_MirageBridge_nativeStartLanServer(
+pub extern "system" fn Java_com_padros_visora_nativebridge_MirageBridge_nativeStartLanServer(
     _env: JNIEnv,
     _class: JClass,
     port: jint,
@@ -132,7 +132,7 @@ pub extern "system" fn Java_com_padros_miragelens_nativebridge_MirageBridge_nati
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_padros_miragelens_nativebridge_MirageBridge_nativeStopLanServer(
+pub extern "system" fn Java_com_padros_visora_nativebridge_MirageBridge_nativeStopLanServer(
     _env: JNIEnv,
     _class: JClass,
 ) {
@@ -140,7 +140,7 @@ pub extern "system" fn Java_com_padros_miragelens_nativebridge_MirageBridge_nati
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_padros_miragelens_nativebridge_MirageBridge_nativeIsLanServerRunning(
+pub extern "system" fn Java_com_padros_visora_nativebridge_MirageBridge_nativeIsLanServerRunning(
     _env: JNIEnv,
     _class: JClass,
 ) -> jboolean {
@@ -153,7 +153,7 @@ pub extern "system" fn Java_com_padros_miragelens_nativebridge_MirageBridge_nati
 
 #[no_mangle]
 #[allow(clippy::too_many_arguments)]
-pub extern "system" fn Java_com_padros_miragelens_nativebridge_MirageBridge_nativeDescribeCrop(
+pub extern "system" fn Java_com_padros_visora_nativebridge_MirageBridge_nativeDescribeCrop(
     mut env: JNIEnv,
     _class: JClass,
     image_bytes: JByteArray,
@@ -181,7 +181,7 @@ pub extern "system" fn Java_com_padros_miragelens_nativebridge_MirageBridge_nati
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_padros_miragelens_nativebridge_MirageBridge_nativeDescribeImage(
+pub extern "system" fn Java_com_padros_visora_nativebridge_MirageBridge_nativeDescribeImage(
     mut env: JNIEnv,
     _class: JClass,
     image_bytes: JByteArray,
@@ -206,7 +206,7 @@ pub extern "system" fn Java_com_padros_miragelens_nativebridge_MirageBridge_nati
 
 #[no_mangle]
 #[allow(clippy::too_many_arguments)]
-pub extern "system" fn Java_com_padros_miragelens_nativebridge_MirageBridge_nativeDescribeYuv(
+pub extern "system" fn Java_com_padros_visora_nativebridge_MirageBridge_nativeDescribeYuv(
     mut env: JNIEnv,
     _class: JClass,
     y_plane: JByteArray,

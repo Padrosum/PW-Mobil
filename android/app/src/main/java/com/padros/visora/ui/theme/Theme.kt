@@ -1,4 +1,4 @@
-package com.padros.miragelens.ui.theme
+package com.padros.visora.ui.theme
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -47,7 +47,7 @@ private val InstrumentColorScheme = darkColorScheme(
 )
 
 @Composable
-fun MirageLensTheme(content: @Composable () -> Unit) {
+fun VisoraTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = InstrumentColorScheme,
         content = content

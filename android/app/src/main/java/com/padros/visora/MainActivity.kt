@@ -1,4 +1,4 @@
-package com.padros.miragelens
+package com.padros.visora
 
 import android.Manifest
 import android.content.Intent
@@ -17,8 +17,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
-import com.padros.miragelens.ui.MirageLensApp
-import com.padros.miragelens.ui.theme.MirageLensTheme
+import com.padros.visora.ui.VisoraApp
+import com.padros.visora.ui.theme.VisoraTheme
 
 class MainActivity : ComponentActivity() {
 
@@ -30,7 +30,7 @@ class MainActivity : ComponentActivity() {
         handleIncomingIntent(intent)
 
         setContent {
-            MirageLensTheme {
+            VisoraTheme {
                 var hasCameraPermission by remember {
                     mutableStateOf(
                         ContextCompat.checkSelfPermission(
@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                MirageLensApp(
+                VisoraApp(
                     hasCameraPermission = hasCameraPermission,
                     incomingSharedUri = sharedImageUriState.value,
                     onConsumeSharedUri = { sharedImageUriState.value = null },

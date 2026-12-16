@@ -1,22 +1,22 @@
-package com.padros.miragelens.data
+package com.padros.visora.data
 
 import android.content.Context
-import com.padros.miragelens.ui.WatcherSettings
+import com.padros.visora.ui.VisoraSettings
 
 /**
- * Persists WatcherSettings across app restarts using SharedPreferences.
+ * Persists VisoraSettings across app restarts using SharedPreferences.
  */
 class SettingsStore(context: Context) {
-    private val prefs = context.getSharedPreferences("padros_watcher_prefs", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences("visora_prefs", Context.MODE_PRIVATE)
 
-    fun load(): WatcherSettings {
+    fun load(): VisoraSettings {
         val backendId = prefs.getString("active_backend", VisionBackend.MIRAGE.id)
         val backend = VisionBackend.entries.firstOrNull { it.id == backendId } ?: VisionBackend.MIRAGE
 
         val presetName = prefs.getString("form_preset", FormPreset.NONE.name)
         val preset = FormPreset.entries.firstOrNull { it.name == presetName } ?: FormPreset.NONE
 
-        return WatcherSettings(
+        return VisoraSettings(
             activeBackend = backend,
             useVulkanGpu = prefs.getBoolean("use_vulkan_gpu", false),
             hybridBbox = prefs.getBoolean("hybrid_bbox", true),
@@ -38,7 +38,7 @@ class SettingsStore(context: Context) {
         )
     }
 
-    fun save(settings: WatcherSettings) {
+    fun save(settings: VisoraSettings) {
         prefs.edit()
             .putString("active_backend", settings.activeBackend.id)
             .putBoolean("use_vulkan_gpu", settings.useVulkanGpu)

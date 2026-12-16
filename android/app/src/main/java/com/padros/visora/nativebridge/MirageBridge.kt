@@ -1,4 +1,4 @@
-package com.padros.miragelens.nativebridge
+package com.padros.visora.nativebridge
 
 /**
  * Direct JNI bridge into Rust `libmirage_core.so` (which links Cactus Compute `libcactus.a`).

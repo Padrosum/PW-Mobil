@@ -303,7 +303,7 @@ pub fn describe_cropped_image(
 }
 
 /// Directly converts a CameraX `YUV_420_888` frame to resized RGB24 and runs Mirage inference
-/// with IoU + EMA object tracking and enter/exit Watcher events.
+/// with IoU + EMA object tracking and enter/exit VISORA events.
 #[allow(clippy::too_many_arguments)]
 pub fn describe_yuv420_frame(
     y_plane: &[u8],

@@ -21,7 +21,7 @@ struct TrackEntry {
 }
 
 /// Lightweight IoU + EMA bounding-box tracker for smooth Live Scan overlays
-/// and enter/exit Watcher events.
+/// and enter/exit VISORA events.
 #[derive(Debug)]
 pub struct ObjectTracker {
     next_id: u32,

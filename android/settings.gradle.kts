@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "PadrosWatcher"
+rootProject.name = "Visora"
 include(":app")

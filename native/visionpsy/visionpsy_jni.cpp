@@ -160,7 +160,7 @@ std::string run_on_large_stack(std::function<std::string()> fn) {
 extern "C" {
 
 JNIEXPORT jstring JNICALL
-Java_com_padros_miragelens_nativebridge_VisionPsyBridge_nativeInit(
+Java_com_padros_visora_nativebridge_VisionPsyBridge_nativeInit(
     JNIEnv * env,
     jobject /* thiz */,
     jstring jModelPath,
@@ -277,7 +277,7 @@ Java_com_padros_miragelens_nativebridge_VisionPsyBridge_nativeInit(
 }
 
 JNIEXPORT void JNICALL
-Java_com_padros_miragelens_nativebridge_VisionPsyBridge_nativeUnload(
+Java_com_padros_visora_nativebridge_VisionPsyBridge_nativeUnload(
     JNIEnv * /* env */,
     jobject /* thiz */
 ) {
@@ -286,7 +286,7 @@ Java_com_padros_miragelens_nativebridge_VisionPsyBridge_nativeUnload(
 }
 
 JNIEXPORT jboolean JNICALL
-Java_com_padros_miragelens_nativebridge_VisionPsyBridge_nativeIsLoaded(
+Java_com_padros_visora_nativebridge_VisionPsyBridge_nativeIsLoaded(
     JNIEnv * /* env */,
     jobject /* thiz */
 ) {
@@ -295,7 +295,7 @@ Java_com_padros_miragelens_nativebridge_VisionPsyBridge_nativeIsLoaded(
 }
 
 JNIEXPORT jstring JNICALL
-Java_com_padros_miragelens_nativebridge_VisionPsyBridge_nativeDescribeImage(
+Java_com_padros_visora_nativebridge_VisionPsyBridge_nativeDescribeImage(
     JNIEnv * env,
     jobject /* thiz */,
     jbyteArray jImageBytes,

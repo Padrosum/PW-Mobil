@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "com.padros.miragelens"
+    namespace = "com.padros.visora"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.padros.miragelens"
+        applicationId = "com.padros.visora"
         minSdk = 29
         targetSdk = 35
         versionCode = 18

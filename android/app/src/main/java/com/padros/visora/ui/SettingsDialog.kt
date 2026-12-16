@@ -1,4 +1,4 @@
-package com.padros.miragelens.ui
+package com.padros.visora.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -43,26 +43,26 @@ import com.composables.core.Scrim
 import com.composables.core.Sheet
 import com.composables.core.SheetDetent.Companion.FullyExpanded
 import com.composables.core.rememberModalBottomSheetState
-import com.padros.miragelens.data.DownloadProgress
-import com.padros.miragelens.data.FormPreset
-import com.padros.miragelens.data.VisionBackend
-import com.padros.miragelens.ui.components.CardCorner
-import com.padros.miragelens.ui.components.CleanActionButton
-import com.padros.miragelens.ui.components.CleanSwitch
-import com.padros.miragelens.ui.components.EqualSegmentedBar
-import com.padros.miragelens.ui.components.SmallCorner
-import com.padros.miragelens.ui.theme.ChassisDark
-import com.padros.miragelens.ui.theme.Hairline
-import com.padros.miragelens.ui.theme.HairlineStrong
-import com.padros.miragelens.ui.theme.InkMuted
-import com.padros.miragelens.ui.theme.InkPrimary
-import com.padros.miragelens.ui.theme.InkSecondary
-import com.padros.miragelens.ui.theme.RecessedSurface
-import com.padros.miragelens.ui.theme.SignalOrange
-import com.padros.miragelens.ui.theme.TelemetryGreen
-import com.padros.miragelens.ui.theme.VoidBlack
+import com.padros.visora.data.DownloadProgress
+import com.padros.visora.data.FormPreset
+import com.padros.visora.data.VisionBackend
+import com.padros.visora.ui.components.CardCorner
+import com.padros.visora.ui.components.CleanActionButton
+import com.padros.visora.ui.components.CleanSwitch
+import com.padros.visora.ui.components.EqualSegmentedBar
+import com.padros.visora.ui.components.SmallCorner
+import com.padros.visora.ui.theme.ChassisDark
+import com.padros.visora.ui.theme.Hairline
+import com.padros.visora.ui.theme.HairlineStrong
+import com.padros.visora.ui.theme.InkMuted
+import com.padros.visora.ui.theme.InkPrimary
+import com.padros.visora.ui.theme.InkSecondary
+import com.padros.visora.ui.theme.RecessedSurface
+import com.padros.visora.ui.theme.SignalOrange
+import com.padros.visora.ui.theme.TelemetryGreen
+import com.padros.visora.ui.theme.VoidBlack
 
-data class WatcherSettings(
+data class VisoraSettings(
     val activeBackend: VisionBackend = VisionBackend.MIRAGE,
     val useVulkanGpu: Boolean = false,
     val hybridBbox: Boolean = true,
@@ -91,7 +91,7 @@ data class WatcherSettings(
 
 @Composable
 fun SettingsSheet(
-    settings: WatcherSettings,
+    settings: VisoraSettings,
     installedBackends: Set<VisionBackend>,
     downloadProgress: DownloadProgress?,
     onSelectBackend: (VisionBackend) -> Unit,
@@ -100,7 +100,7 @@ fun SettingsSheet(
     lanIpAddress: String,
     lanRunning: Boolean,
     onToggleLan: (Boolean) -> Unit,
-    onUpdate: (WatcherSettings) -> Unit,
+    onUpdate: (VisoraSettings) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -429,7 +429,7 @@ fun SettingsSheet(
                     }
                 }
 
-                // 6. Keywords & Watcher Alarm Targets
+                // 6. Keywords & Alarm Targets
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("İpucu Kelimeler (Opsiyonel)", color = InkPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     CleanInput(
@@ -481,7 +481,7 @@ fun SettingsSheet(
                             label = "Stream URL Kopyala",
                             onClick = {
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                cm.setPrimaryClip(ClipData.newPlainText("Padros Watcher LAN URL", "$baseUrl/stream"))
+                                cm.setPrimaryClip(ClipData.newPlainText("VISORA LAN URL", "$baseUrl/stream"))
                                 Toast.makeText(context, "Stream URL kopyalandı", Toast.LENGTH_SHORT).show()
                             }
                         )

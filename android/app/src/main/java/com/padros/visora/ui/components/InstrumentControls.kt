@@ -1,4 +1,4 @@
-package com.padros.miragelens.ui.components
+package com.padros.visora.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -37,16 +37,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.padros.miragelens.ui.theme.ChassisDark
-import com.padros.miragelens.ui.theme.Hairline
-import com.padros.miragelens.ui.theme.HairlineStrong
-import com.padros.miragelens.ui.theme.InkMuted
-import com.padros.miragelens.ui.theme.InkPrimary
-import com.padros.miragelens.ui.theme.InkSecondary
-import com.padros.miragelens.ui.theme.RecessedSurface
-import com.padros.miragelens.ui.theme.SignalOrange
-import com.padros.miragelens.ui.theme.VoidBlack
-import com.padros.miragelens.ui.theme.WarmAmber
+import com.padros.visora.ui.theme.ChassisDark
+import com.padros.visora.ui.theme.Hairline
+import com.padros.visora.ui.theme.HairlineStrong
+import com.padros.visora.ui.theme.InkMuted
+import com.padros.visora.ui.theme.InkPrimary
+import com.padros.visora.ui.theme.InkSecondary
+import com.padros.visora.ui.theme.RecessedSurface
+import com.padros.visora.ui.theme.SignalOrange
+import com.padros.visora.ui.theme.VoidBlack
+import com.padros.visora.ui.theme.WarmAmber
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint

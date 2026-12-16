@@ -1,4 +1,4 @@
-package com.padros.miragelens.nativebridge
+package com.padros.visora.nativebridge
 
 /**
  * Direct JNI bridge into `libvisionpsy.so` (llama.cpp + libmtmd) for running

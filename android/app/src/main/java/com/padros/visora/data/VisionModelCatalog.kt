@@ -1,4 +1,4 @@
-package com.padros.miragelens.data
+package com.padros.visora.data
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
@@ -154,7 +154,7 @@ class GgufModelManager(private val context: Context) {
                 connectTimeout = 20_000
                 readTimeout = 30_000
                 instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "PadrosWatcher/1.2.0")
+                setRequestProperty("User-Agent", "Visora/1.2.0")
             }
             val code = conn.responseCode
             if (code in 300..399) {

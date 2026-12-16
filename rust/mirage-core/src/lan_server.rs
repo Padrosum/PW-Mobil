@@ -118,7 +118,7 @@ fn handle_client(
 
     match path {
         "/health" => {
-            let body = r#"{"ok":true,"service":"padros-watcher","endpoints":["/latest","/stream","/health"]}"#;
+            let body = r#"{"ok":true,"service":"visora","endpoints":["/latest","/stream","/health"]}"#;
             let _ = write_http_json(&mut stream, "200 OK", body);
         }
         "/stream" => {

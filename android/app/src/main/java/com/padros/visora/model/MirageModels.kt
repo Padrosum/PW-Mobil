@@ -1,4 +1,4 @@
-package com.padros.miragelens.model
+package com.padros.visora.model
 
 import org.json.JSONObject
 

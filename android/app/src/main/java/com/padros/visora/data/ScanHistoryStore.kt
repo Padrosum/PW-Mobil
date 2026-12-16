@@ -1,7 +1,7 @@
-package com.padros.miragelens.data
+package com.padros.visora.data
 
 import android.content.Context
-import com.padros.miragelens.model.MirageScanResult
+import com.padros.visora.model.MirageScanResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray

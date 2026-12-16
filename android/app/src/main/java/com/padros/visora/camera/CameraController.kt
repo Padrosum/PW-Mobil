@@ -1,4 +1,4 @@
-package com.padros.miragelens.camera
+package com.padros.visora.camera
 
 import android.content.Context
 import android.net.Uri

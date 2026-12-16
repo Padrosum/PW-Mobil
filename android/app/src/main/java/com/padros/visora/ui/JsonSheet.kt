@@ -1,4 +1,4 @@
-package com.padros.miragelens.ui
+package com.padros.visora.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -45,26 +45,26 @@ import com.composables.core.Scrim
 import com.composables.core.Sheet
 import com.composables.core.SheetDetent.Companion.FullyExpanded
 import com.composables.core.rememberModalBottomSheetState
-import com.padros.miragelens.data.ScanHistoryEntry
-import com.padros.miragelens.model.DetectedObjectUi
-import com.padros.miragelens.model.MirageScanResult
-import com.padros.miragelens.ui.components.CardCorner
-import com.padros.miragelens.ui.components.CleanActionButton
-import com.padros.miragelens.ui.components.EqualSegmentedBar
-import com.padros.miragelens.ui.components.SmallCorner
-import com.padros.miragelens.ui.components.highlightJson
-import com.padros.miragelens.ui.theme.AlertRed
-import com.padros.miragelens.ui.theme.ChassisDark
-import com.padros.miragelens.ui.theme.Hairline
-import com.padros.miragelens.ui.theme.HairlineStrong
-import com.padros.miragelens.ui.theme.InkMuted
-import com.padros.miragelens.ui.theme.InkPrimary
-import com.padros.miragelens.ui.theme.InkSecondary
-import com.padros.miragelens.ui.theme.RecessedSurface
-import com.padros.miragelens.ui.theme.SignalOrange
-import com.padros.miragelens.ui.theme.TelemetryGreen
-import com.padros.miragelens.ui.theme.VoidBlack
-import com.padros.miragelens.ui.theme.WarmAmber
+import com.padros.visora.data.ScanHistoryEntry
+import com.padros.visora.model.DetectedObjectUi
+import com.padros.visora.model.MirageScanResult
+import com.padros.visora.ui.components.CardCorner
+import com.padros.visora.ui.components.CleanActionButton
+import com.padros.visora.ui.components.EqualSegmentedBar
+import com.padros.visora.ui.components.SmallCorner
+import com.padros.visora.ui.components.highlightJson
+import com.padros.visora.ui.theme.AlertRed
+import com.padros.visora.ui.theme.ChassisDark
+import com.padros.visora.ui.theme.Hairline
+import com.padros.visora.ui.theme.HairlineStrong
+import com.padros.visora.ui.theme.InkMuted
+import com.padros.visora.ui.theme.InkPrimary
+import com.padros.visora.ui.theme.InkSecondary
+import com.padros.visora.ui.theme.RecessedSurface
+import com.padros.visora.ui.theme.SignalOrange
+import com.padros.visora.ui.theme.TelemetryGreen
+import com.padros.visora.ui.theme.VoidBlack
+import com.padros.visora.ui.theme.WarmAmber
 
 /**
  * Spacious, non-overflowing ModalBottomSheet for inspected objects, syntax-highlighted JSON, and scan history.
@@ -350,7 +350,7 @@ fun ResultSheet(
                                                         }
                                                     }.trim()
                                                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                                    cm.setPrimaryClip(ClipData.newPlainText("Padros Watcher Bloklar", plainText))
+                                                    cm.setPrimaryClip(ClipData.newPlainText("VISORA Bloklar", plainText))
                                                     Toast.makeText(context, "Blok açıklamaları kopyalandı", Toast.LENGTH_SHORT).show()
                                                 }
                                                 .padding(4.dp)
@@ -511,14 +511,14 @@ fun ResultSheet(
 
 private fun copyJson(context: Context, json: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    cm.setPrimaryClip(ClipData.newPlainText("Padros' Watcher JSON", json))
+    cm.setPrimaryClip(ClipData.newPlainText("VISORA JSON", json))
     Toast.makeText(context, "JSON panoya kopyalandı", Toast.LENGTH_SHORT).show()
 }
 
 private fun shareJson(context: Context, json: String) {
     val sendIntent = Intent(Intent.ACTION_SEND).apply {
         putExtra(Intent.EXTRA_TEXT, json)
-        putExtra(Intent.EXTRA_SUBJECT, "Padros' Watcher JSON Çıktısı")
+        putExtra(Intent.EXTRA_SUBJECT, "VISORA JSON Çıktısı")
         type = "application/json"
     }
     context.startActivity(Intent.createChooser(sendIntent, "JSON Paylaş"))

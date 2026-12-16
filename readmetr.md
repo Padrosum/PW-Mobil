@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="assets/icon.png" width="144" height="144" alt="Padros' Watcher Uygulama İkonu" />
+  <img src="assets/icon.png" width="144" height="144" alt="VISORA Uygulama İkonu" />
 </p>
 
-<h1 align="center">Padros' Watcher (PW-Mobil)</h1>
+<h1 align="center">VISORA</h1>
 
 <p align="center">
   <strong>Rust, C++, Cactus Mirage ve llama.cpp (VisionPsy2) ile geliştirilmiş, %100 çevrimdışı çalışan Android görsel-JSON tarayıcısı — Samsung Galaxy S25 için optimize edildi.</strong>
@@ -13,11 +13,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Padrosum/PW-Mobil/releases/latest">
-    <img src="https://img.shields.io/github/v/release/Padrosum/PW-Mobil?style=flat-square&color=FF4D00" alt="Son Sürüm" />
+  <a href="https://github.com/Padrosum/VISORA/releases/latest">
+    <img src="https://img.shields.io/github/v/release/Padrosum/VISORA?style=flat-square&color=FF4D00" alt="Son Sürüm" />
   </a>
-  <a href="https://github.com/Padrosum/PW-Mobil/actions">
-    <img src="https://img.shields.io/github/actions/workflow/status/Padrosum/PW-Mobil/android-apk.yml?style=flat-square&label=S25%20APK%20CI" alt="CI Durumu" />
+  <a href="https://github.com/Padrosum/VISORA/actions">
+    <img src="https://img.shields.io/github/actions/workflow/status/Padrosum/VISORA/android-apk.yml?style=flat-square&label=S25%20APK%20CI" alt="CI Durumu" />
   </a>
   <img src="https://img.shields.io/badge/Çekirdek-Rust%20%2B%20llama.cpp-orange?style=flat-square&logo=rust" alt="Rust + llama.cpp" />
   <img src="https://img.shields.io/badge/Android-API%2035%20%7C%20arm64--v8a%20%7C%2016KB-38BDF8?style=flat-square&logo=android" alt="Android 15" />
@@ -31,11 +31,11 @@
 
 ---
 
-## Neden Padros' Watcher?
+## Neden VISORA?
 
 Çoğu mobil görsel tanıma uygulaması fotoğrafları uzak bulut sunucularına yükler, API maliyeti çıkarır, internet yokken çalışmaz ve otomasyona sokması zor serbest metin paragrafları döndürür.
 
-**Padros' Watcher** tam tersini yapar:
+**VISORA** tam tersini yapar:
 - **%100 Cihaz İçi ve Gizli:** Her kare doğrudan telefonun ARM64 CPU/SIMD donanımında işlenir. API anahtarı, abonelik veya buluta veri yükleme yok.
 - **JSON Odaklı Çıktı:** Her tarama `scene`, `objects`, `summary`, `text`, `relations`, `events`, `form` ve `meta` alanlarıyla doğrudan script'lerde, envanterde, kataloglamada veya yapay zekâ ajanlarında kullanılabilecek temiz JSON üretir.
 - **Çoklu Yerel Model Desteği:** APK içine gömülü 22 MB'lık **Cactus Mirage** ile kutudan çıktığı an ~90 ms hızla çalışır; dilersen Ayarlar'dan tek tıkla **`llama.cpp` GGUF** tabanlı **VisionPsy2-490M** veya **VisionPsy2-850M** modellerini indirip geçiş yapabilirsin.
@@ -63,14 +63,14 @@ Modeller arasında **Ayarlar → Vision Modeli** bölümünden tek tıkla geçi�
 ### 1. Tek Kare Çekim, Galeri ve Paylaşım Hedefi
 - **Deklanşör:** CameraX ile düşük gecikmeli fotoğraf çeker, Rust/C++ çekirdeğinde analiz eder, nesne kutularını çizer ve sonuç çekmecesini açar.
 - **Galeri:** Android Photo Picker kullanır (geniş depolama izni istemez) ve EXIF yönelimini otomatik düzeltir.
-- **Her Uygulamadan Paylaş (`ACTION_SEND`):** Galeri, WhatsApp veya Dosyalar içinden herhangi bir fotoğrafı **Paylaş → Padros' Watcher** ile doğrudan analiz edebilirsin.
+- **Her Uygulamadan Paylaş (`ACTION_SEND`):** Galeri, WhatsApp veya Dosyalar içinden herhangi bir fotoğrafı **Paylaş → VISORA** ile doğrudan analiz edebilirsin.
 
 ### 2. İnteraktif 2-Pass Detay Kırpma
 Geniş açılı fotoğraflarda küçük eşyalar ve ince yazılar 512 px tuvalde küçülebilir.
 - Ekranda algılanan **herhangi bir kutuya dokun**.
 - Sonuç kartındaki **Yakından Tara (2-Pass Detay)** düğmesine bas; Rust o bölgeyi **orijinal yüksek çözünürlüklü fotoğraftan** (%12 payla) kırpıp Mirage'a tam detayda tekrar sokar.
 
-### 3. Gerçek Zamanlı Canlı Watcher ve Hedef Alarmı
+### 3. Gerçek Zamanlı Canlı Tarama ve Hedef Alarmı
 - Üst HUD'daki **Sensör** düğmesine dokunarak **Canlı Tarama**'yı aç.
 - CameraX `YUV_420_888` karelerini ara JPEG olmadan doğrudan Rust'a (`2×2` ortalamalı YUV → RGB24) gönderir.
 - Dahili **IoU + EMA takipçisi** nesnelere kalıcı `#track_id` verir, kutu titremesini yumuşatır ve JSON içine `entered` / `exited` olaylarını ekler.
@@ -100,7 +100,7 @@ curl -N http://<S25-IP>:8765/stream
 ```
 
 ```python
-# Canlı Padros' Watcher akışını dinleyen basit Python örneği
+# Canlı VISORA akışını dinleyen basit Python örneği
 import json, urllib.request
 
 with urllib.request.urlopen("http://<S25-IP>:8765/stream") as resp:
@@ -135,14 +135,14 @@ with urllib.request.urlopen("http://<S25-IP>:8765/stream") as resp:
 
 ## İndir ve Kur
 
-Hazır derlenmiş `arm64-v8a` APK'yı (~35 MB, 16 KB hizalı) **[Son Sürüm](https://github.com/Padrosum/PW-Mobil/releases/latest)** sayfasından indir:
+Hazır derlenmiş `arm64-v8a` APK'yı (~35 MB, 16 KB hizalı) **[Son Sürüm](https://github.com/Padrosum/VISORA/releases/latest)** sayfasından indir:
 
-- **Doğrudan APK:** [`padros-watcher-s25-arm64.apk`](https://github.com/Padrosum/PW-Mobil/releases/latest/download/padros-watcher-s25-arm64.apk)
+- **Doğrudan APK:** [`visora-s25-arm64.apk`](https://github.com/Padrosum/VISORA/releases/latest/download/visora-s25-arm64.apk)
 
 ADB ile kurulum:
 
 ```bash
-adb install -r padros-watcher-s25-arm64.apk
+adb install -r visora-s25-arm64.apk
 ```
 
 ---
@@ -150,7 +150,7 @@ adb install -r padros-watcher-s25-arm64.apk
 ## Mimari ve Proje Yapısı
 
 ```text
-PW-Mobil/
+VISORA/
 ├── rust/
 │   ├── mirage-core/src/
 │   │   ├── ffi.rs            # Cactus Runtime 4.2.2 C FFI (cactus_load, cactus_describe)
@@ -261,7 +261,7 @@ gradle :app:assembleRelease --no-daemon
 
 ## Lisans
 
-Bu depodaki Padros' Watcher kaynak kodu [MIT](LICENSE) lisanslıdır. Telif: Copyright (c) 2026 Adrian Padros.
+Bu depodaki VISORA kaynak kodu [MIT](LICENSE) lisanslıdır. Telif: Copyright (c) 2026 Adrian Padros.
 
 Derleme sırasında çekilen bağımlılıklar kendi lisanslarında kalır: llama.cpp (MIT), Vulkan-Headers (Apache-2.0 OR MIT), Cactus Compute çalışma zamanı ve Mirage ağırlıkları (Cactus Compute'un kendi koşulları). Uygulama içinden indirilen GGUF modelleri bu deponun parçası değildir; her model kendi lisansına tabidir.
 
@@ -269,7 +269,7 @@ Derleme sırasında çekilen bağımlılıklar kendi lisanslarında kalır: llam
 
 ## Destek
 
-**Padros' Watcher** işine yaradıysa ve açık kaynak geliştirme sürecine destek olmak istersen bir kahve ısmarlayabilirsin:
+**VISORA** işine yaradıysa ve açık kaynak geliştirme sürecine destek olmak istersen bir kahve ısmarlayabilirsin:
 
 <p>
   <a href="https://buymeacoffee.com/padrosum">

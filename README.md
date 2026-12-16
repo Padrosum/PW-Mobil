@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="assets/icon.png" width="144" height="144" alt="Padros' Watcher App Icon" />
+  <img src="assets/icon.png" width="144" height="144" alt="VISORA App Icon" />
 </p>
 
-<h1 align="center">Padros' Watcher (PW-Mobil)</h1>
+<h1 align="center">VISORA</h1>
 
 <p align="center">
   <strong>Offline, on-device Android vision-to-JSON scanner built with Rust, C++, Cactus Mirage, and llama.cpp (VisionPsy2) — tuned for Samsung Galaxy S25.</strong>
@@ -13,11 +13,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Padrosum/PW-Mobil/releases/latest">
-    <img src="https://img.shields.io/github/v/release/Padrosum/PW-Mobil?style=flat-square&color=FF4D00" alt="Latest Release" />
+  <a href="https://github.com/Padrosum/VISORA/releases/latest">
+    <img src="https://img.shields.io/github/v/release/Padrosum/VISORA?style=flat-square&color=FF4D00" alt="Latest Release" />
   </a>
-  <a href="https://github.com/Padrosum/PW-Mobil/actions">
-    <img src="https://img.shields.io/github/actions/workflow/status/Padrosum/PW-Mobil/android-apk.yml?style=flat-square&label=S25%20APK%20CI" alt="CI Status" />
+  <a href="https://github.com/Padrosum/VISORA/actions">
+    <img src="https://img.shields.io/github/actions/workflow/status/Padrosum/VISORA/android-apk.yml?style=flat-square&label=S25%20APK%20CI" alt="CI Status" />
   </a>
   <img src="https://img.shields.io/badge/Core-Rust%20%2B%20llama.cpp-orange?style=flat-square&logo=rust" alt="Rust + llama.cpp" />
   <img src="https://img.shields.io/badge/Android-API%2035%20%7C%20arm64--v8a%20%7C%2016KB-38BDF8?style=flat-square&logo=android" alt="Android 15" />
@@ -31,11 +31,11 @@
 
 ---
 
-## Why Padros' Watcher?
+## Why VISORA?
 
 Most mobile vision apps send your camera frames to remote cloud APIs, burn tokens, fail without signal, and return unstructured chat paragraphs that are painful to automate.
 
-**Padros' Watcher** takes the opposite approach:
+**VISORA** takes the opposite approach:
 - **100% On-Device & Private:** Every pixel is processed locally on your phone's ARM64 CPU/SIMD hardware. No API keys, no subscriptions, no cloud uploads.
 - **JSON-First Output:** Every scan produces a predictable, typed JSON record (`scene`, `objects`, `summary`, `text`, `relations`, `events`, `form`, `meta`) ready for scripts, cataloging, inventory, or downstream AI agents.
 - **Multi-Model Flexibility:** Ships ready to use out of the box with a 22 MB bundled vision model (**Cactus Mirage**) for sub-100 ms live tracking, plus one-tap in-app downloads for larger **`llama.cpp` GGUF** vision models (**VisionPsy2-490M** and **VisionPsy2-850M**).
@@ -63,14 +63,14 @@ Switch models anytime under **Settings → Vision Modeli**:
 ### 1. Single Shot, Gallery & Share Target
 - **Shutter button:** Captures a low-latency frame via CameraX, runs preprocessing + inference in Rust/C++, draws bounding boxes, and opens the results drawer.
 - **Gallery button:** Uses Android's native Photo Picker (no broad storage permissions required) with automatic EXIF orientation correction.
-- **Share from any app (`ACTION_SEND`):** From Samsung Gallery, WhatsApp, or Files, tap **Share → Padros' Watcher** to analyze an image immediately.
+- **Share from any app (`ACTION_SEND`):** From Samsung Gallery, WhatsApp, or Files, tap **Share → VISORA** to analyze an image immediately.
 
 ### 2. Interactive 2-Pass Detail Crop
 Wide-angle phone photos pack tiny objects and labels into a small region of a 512 px canvas.
 - Tap **any bounding box** on screen to select it.
 - Tap **Yakından Tara (2-Pass Detay)** inside the result card to crop that exact region from the **original full-resolution photo** (with 12% padding) and re-run Mirage at full detail.
 
-### 3. Real-Time Live Watcher & Target Alerts
+### 3. Real-Time Live Scan & Target Alerts
 - Tap the **Sensors** icon in the top HUD to toggle **Live Scan**.
 - CameraX streams `YUV_420_888` frames straight into Rust (`2×2` box-averaged luma → RGB24, zero JPEG overhead).
 - The built-in **IoU + EMA tracker** assigns persistent `#track_id`s, stabilizes boxes, and emits `entered` / `exited` events in JSON.
@@ -78,7 +78,7 @@ Wide-angle phone photos pack tiny objects and labels into a small region of a 51
 
 ### 4. Batch Scan (`.jsonl` Dataset Export)
 - Tap the **Batch (Collections)** icon to pick up to **50 photos** at once.
-- Padros' Watcher analyzes each image sequentially on-device and exports a single `.jsonl` file (one JSON object per line with `batch_index` and `source_uri`), ideal for cataloging or dataset creation.
+- VISORA analyzes each image sequentially on-device and exports a single `.jsonl` file (one JSON object per line with `batch_index` and `source_uri`), ideal for cataloging or dataset creation.
 
 ### 5. JSON Schema / Form Presets
 Open **Settings → JSON Şema Profili** to constrain Mirage into structured extraction:
@@ -100,7 +100,7 @@ curl -N http://<S25-IP>:8765/stream
 ```
 
 ```python
-# Minimal Python listener for live Padros' Watcher events
+# Minimal Python listener for live VISORA events
 import json, urllib.request
 
 with urllib.request.urlopen("http://<S25-IP>:8765/stream") as resp:
@@ -137,13 +137,13 @@ with urllib.request.urlopen("http://<S25-IP>:8765/stream") as resp:
 
 Grab the latest release APK (`arm64-v8a`, ~35 MB, 16 KB aligned):
 
-- **Release Page:** [github.com/Padrosum/PW-Mobil/releases/latest](https://github.com/Padrosum/PW-Mobil/releases/latest)
-- **Direct APK:** [`padros-watcher-s25-arm64.apk`](https://github.com/Padrosum/PW-Mobil/releases/latest/download/padros-watcher-s25-arm64.apk)
+- **Release Page:** [github.com/Padrosum/VISORA/releases/latest](https://github.com/Padrosum/VISORA/releases/latest)
+- **Direct APK:** [`visora-s25-arm64.apk`](https://github.com/Padrosum/VISORA/releases/latest/download/visora-s25-arm64.apk)
 
 Install via ADB:
 
 ```bash
-adb install -r padros-watcher-s25-arm64.apk
+adb install -r visora-s25-arm64.apk
 ```
 
 ---
@@ -151,7 +151,7 @@ adb install -r padros-watcher-s25-arm64.apk
 ## Architecture & Project Layout
 
 ```text
-PW-Mobil/
+VISORA/
 ├── rust/
 │   ├── mirage-core/src/
 │   │   ├── ffi.rs            # Cactus Runtime 4.2.2 C FFI (cactus_load, cactus_describe)
@@ -262,7 +262,7 @@ gradle :app:assembleRelease --no-daemon
 
 ## License
 
-Padros' Watcher source in this repository is [MIT](LICENSE), Copyright (c) 2026 Adrian Padros.
+VISORA source in this repository is [MIT](LICENSE), Copyright (c) 2026 Adrian Padros.
 
 Build-time dependencies keep their own licenses: llama.cpp (MIT), Vulkan-Headers (Apache-2.0 OR MIT), and the Cactus Compute runtime plus Mirage weights (Cactus Compute's terms). In-app GGUF models are not part of this repo and follow each model's license.
 
@@ -270,7 +270,7 @@ Build-time dependencies keep their own licenses: llama.cpp (MIT), Vulkan-Headers
 
 ## Support
 
-If you find **Padros' Watcher** useful and want to support further open-source work, you can buy me a coffee:
+If you find **VISORA** useful and want to support further open-source work, you can buy me a coffee:
 
 <p>
   <a href="https://buymeacoffee.com/padrosum">
